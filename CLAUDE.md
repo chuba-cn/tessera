@@ -53,6 +53,9 @@ something not on this list, stop and ask rather than picking one.
 | Database hosting | Neon | Serverless Postgres with per-branch DB instances — lets a feature branch test a migration against its own DB copy. |
 | Backend/app hosting | Railway | Docker-based, cheap, low ops overhead for MVP stage. Judge0's docker-in-docker needs may require a different host (Fly.io) — revisit when Phase 2 starts. |
 | Ticketing | GitHub Issues | Same place as the code; PRs auto-link and close issues on merge. |
+| Backend testing | Jest | NestJS's own CLI scaffolds Jest by default and its testing module (`@nestjs/testing`) is built assuming it — fighting that to use something else buys nothing at this stage. |
+| Frontend unit/component testing | Vitest + React Testing Library | Faster than Jest for a Vite-adjacent/ESM-heavy frontend toolchain, near-identical API to Jest so switching cost is low. |
+| End-to-end testing | Playwright, self-hosted in CI | One tool covers both apps' real browser flows. Matters specifically for this product: Playwright can mock camera/mic permissions, which candidate-side proctoring flows need to be testable at all. |
 
 **Explicitly rejected, do not re-litigate without a real trigger:** class-validator/class-transformer,
 Zod, Express-direct, TanStack Start, Clerk/Okta, Nx, on-prem deployment, microservices (except the
@@ -102,21 +105,45 @@ deployed, it's an integration point).
 GitHub Actions CI runs on: every push to `dev`, `staging`, `main`, and every PR opened against any
 branch. No branch is exempt.
 
+### Stacked PRs within an epic
+
+Tickets inside one epic are frequently sequential (0.4 needs 0.3's NestJS app to exist). Making
+every ticket branch off `dev` directly and wait for the previous ticket's PR to merge before
+starting would serialize the whole epic behind individual review turnaround. Instead:
+
+- If ticket B genuinely depends on ticket A's code existing, branch B **off ticket A's branch**,
+  not off `dev`. Open B's PR with A's branch as its base, not `dev`.
+- If a ticket has no real dependency on another in-flight ticket, branch it off `dev` as normal —
+  don't stack for stacking's sake.
+- When A's PR merges into `dev`, retarget B's PR base to `dev` (GitHub does this automatically for
+  PRs whose base branch was just merged, when using GitHub's native base-branch tracking — verify
+  it retargeted correctly rather than assuming).
+- Review each PR in a stack against **its own diff** (what B actually changed relative to A), not
+  against the combined diff of A+B. The code-reviewer agent needs to be told which base to diff
+  against — don't let it default to `main`/`dev` for a stacked PR.
+- Rebase-heavy stacks get messy fast. If a stack grows past 2–3 tickets deep, that's a signal the
+  epic's tickets were sliced too finely or in the wrong order — flag it rather than pushing
+  through.
+
 ---
 
 ## 5. The ticket workflow
 
-1. **Architect agent** (Opus 5) breaks an epic into tickets and writes one markdown doc per ticket
-   into `build-steps/<epic-slug>/<ticket-slug>.md`. The doc explains what the ticket is, *why*
-   it's being done (not just what), and includes the code to be typed, with the code explained —
-   not dumped. Length is not constrained; a 5,000-line doc is fine if the ticket warrants it.
-   A corresponding GitHub Issue is created, linked to the doc.
-2. Chuba works through the doc, typing the code himself into the working tree.
+1. **Architect agent** (Opus 5) breaks an epic into tickets **and writes the markdown doc for
+   every ticket in that epic up front**, into `build-steps/<epic-slug>/<ticket-slug>.md`, at the
+   point the epic starts — not one at a time as work reaches each ticket. Each doc explains what
+   the ticket is, *why* it's being done (not just what), and includes the code to be typed, with
+   the code explained, not dumped. Length is not constrained; a 5,000-line doc is fine if the
+   ticket warrants it. A corresponding GitHub Issue is created per ticket, linked to its doc, at
+   the same time.
+2. Chuba picks which ticket to work on next — not necessarily in numeric order, whatever the
+   dependency graph allows — and works through that doc, typing the code himself into the working
+   tree.
 3. Before any commit, and before any PR push, the **code-reviewer agent** reviews the diff. This
    gate is a hard rule — no commit or PR skips it, regardless of how small the change looks.
    Review covers correctness, security, and comment discipline (see §6).
-4. PR opens against `dev` (or the appropriate target branch), CI runs, review agent's findings are
-   addressed.
+4. PR opens against `dev`, or against the parent ticket's branch for a stacked PR (see above), CI
+   runs, review agent's findings are addressed.
 5. On merge: the **documenter agent** promotes anything durable from the ticket's `build-steps/`
    doc into the relevant `docs/` folder (repo-root or app-specific), then the `build-steps/` doc
    for that ticket is deleted. `build-steps/` is scratch space for active work, not an archive —
