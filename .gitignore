@@ -11,3 +11,6 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 CLAUDE.md
+build-steps/
+README.md
+docs/adrs/
