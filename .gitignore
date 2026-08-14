@@ -10,3 +10,4 @@ build
 coverage
 .vscode/*
 !.vscode/extensions.json
+CLAUDE.md
