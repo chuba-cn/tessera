@@ -15,3 +15,7 @@ build-steps/
 README.md
 docs/adrs/
 .remember
+.agents/
+.claude/
+.windsurf/
+*.tsbuildinfo
