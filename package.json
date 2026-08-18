@@ -2,7 +2,7 @@
   "name": "tessera",
   "private": true,
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=22.12.0",
     "pnpm": ">=9.0.0"
   },
   "packageManager": "pnpm@9.15.0",
