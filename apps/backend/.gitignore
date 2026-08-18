@@ -4,3 +4,9 @@ node_modules
 
 /src/generated/prisma
 skills-lock.json
+/test-results
+/playwright-report
+
+prisma.config.js
+prisma.config.d.ts
+prisma.config.js.map
