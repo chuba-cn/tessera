@@ -1,20 +1,17 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import { EnvConfig } from '../config/env.schema';
 import { PrismaClient } from '../generated/prisma/client';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly pool: Pool;
 
-  constructor() {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error('DATABASE_URL is not set');
-    }
+  constructor(configService: ConfigService<EnvConfig, true>) {
+    const connectionString = configService.get('DATABASE_URL', { infer: true });
 
-    // max/timeouts sized against CLAUDE.md's ~200-concurrent-session target, not pg's
-    // conservative default (max: 10) — revisit once ticket 0.11's load testing has real numbers.
     const pool = new Pool({
       connectionString,
       max: 20,

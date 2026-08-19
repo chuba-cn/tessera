@@ -7,16 +7,17 @@ module.exports = {
       comment:
         'Modules under src/ may only be imported via their index.ts public surface, never by ' +
         "reaching into another module's internal files directly. See CLAUDE.md §2b. " +
-        'common/, prisma/, and generated/ are exempt: they are cross-cutting infrastructure ' +
+        'common/, prisma/, config/, and generated/ are exempt: they are cross-cutting infrastructure ' +
         '(prisma/ is explicitly @Global(), common/ holds shared utilities used ' +
-        'everywhere by design, generated/ is Prisma-owned output) rather than domain modules ' +
-        'with a boundary worth enforcing.',
+        'everywhere by design, generated/ is Prisma-owned output, config/ is the validated env ' +
+        'schema every other module needs to read) rather than domain modules with a boundary ' +
+        'worth enforcing.',
       from: {
         path: '^src/([^/]+)/',
       },
       to: {
         path: '^src/([^/]+)/(?!index\\.ts$).+',
-        pathNot: ['^src/$1/', '^src/(common|prisma|generated)/'],
+        pathNot: ['^src/$1/', '^src/(common|prisma|generated|config)/'],
       },
     },
     {
@@ -38,11 +39,11 @@ module.exports = {
       },
       to: {
         path: '^src/([^/]+)/(?!index\\.ts$).+',
-        pathNot: '^src/(common|prisma|generated)/',
+        pathNot: '^src/(common|prisma|generated|config)/',
       },
     },
     {
-      // Without this, common/, prisma/, and generated/ are a one-directional escape hatch:
+      // Without this, common/, prisma/, config/, and generated/ are a one-directional escape hatch:
       // nothing stops infrastructure from depending on a domain module (a layering inversion),
       // and nothing stops domain logic from being parked in common/ specifically to dodge the
       // module-boundary rules above entirely, since common/ is exempt as a *target* but was
@@ -50,14 +51,14 @@ module.exports = {
       name: 'no-infra-importing-domain-modules',
       severity: 'error',
       comment:
-        'common/, prisma/, and generated/ are cross-cutting infrastructure other modules ' +
+        'common/, prisma/, config/, and generated/ are cross-cutting infrastructure other modules ' +
         'depend on, not the reverse - if one of them needs something from a domain module, ' +
         'that is a sign the code being imported does not actually belong there.',
       from: {
-        path: '^src/(common|prisma|generated)/',
+        path: '^src/(common|prisma|generated|config)/',
       },
       to: {
-        path: '^src/(?!common|prisma|generated)[^/]+/',
+        path: '^src/(?!common|prisma|generated|config)[^/]+/',
       },
     },
     {
@@ -71,7 +72,7 @@ module.exports = {
       },
       to: {
         path: '^src/([^/]+)/(?!index\\.ts$).+',
-        pathNot: '^src/(common|prisma|generated)/',
+        pathNot: '^src/(common|prisma|generated|config)/',
       },
     },
   ],

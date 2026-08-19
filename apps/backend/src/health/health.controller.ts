@@ -24,11 +24,6 @@ export class HealthController {
   @ApiQuery({
     name: 'compact',
     required: false,
-    // This cast is safe because HealthCheckQuerySchema always has a `compact` field, so this
-    // property will always exist once the schema is converted. We have to cast in two steps,
-    // through `unknown` first, because TypeScript's JSON Schema type and its OpenAPI
-    // SchemaObject type describe things differently enough that it will not allow a direct
-    // cast between them.
     schema: apischema(HealthCheckQuerySchema).properties?.compact as unknown as SchemaObject,
   })
   async check(

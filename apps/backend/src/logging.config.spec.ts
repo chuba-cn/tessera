@@ -1,12 +1,20 @@
+import type { ConfigService } from '@nestjs/config';
 import pino from 'pino';
-import { pinoHttpOptions } from './logging.config';
+import type { EnvConfig } from './config/env.schema';
+import { buildPinoHttpOptions } from './logging.config';
 
-// Regression test for a real bug: req.headers.cookies (plural, wrong) shipped instead of
-// req.headers.cookie, and was invisible to every other gate (lint/typecheck/build/test all
-// passed) because nothing exercised the actual redact behavior. This constructs a real pino
-// instance with the exact options used at runtime (imported, not duplicated) and asserts
-// redaction actually happens, so inverting any of these paths makes this test fail.
+function fakeConfigService(nodeEnv: EnvConfig['NODE_ENV']): ConfigService<EnvConfig, true> {
+  return {
+    get: (key: string) => {
+      if (key === 'NODE_ENV') return nodeEnv;
+      throw new Error(`fakeConfigService was not set up to answer for "${key}"`);
+    },
+  } as unknown as ConfigService<EnvConfig, true>;
+}
+
 describe('pinoHttpOptions redaction', () => {
+  const pinoHttpOptions = buildPinoHttpOptions(fakeConfigService('production'));
+
   function captureLogOutput(logFn: (logger: pino.Logger) => void): Record<string, unknown> {
     const chunks: string[] = [];
     const stream = { write: (chunk: string) => chunks.push(chunk) };
@@ -40,6 +48,25 @@ describe('pinoHttpOptions redaction', () => {
     const output = captureLogOutput((logger) =>
       logger.info({ req: { headers: { 'content-type': 'application/json' } } }, 'test'),
     );
-    expect(output.req).toEqual({ headers: { 'content-type': 'application/json' } });
+    expect(output.req).toEqual({
+      headers: { 'content-type': 'application/json' },
+    });
   });
+});
+
+describe('buildPinoHttpOptions level selection', () => {
+  it('uses debug level and pino-pretty when NODE_ENV is development', () => {
+    const options = buildPinoHttpOptions(fakeConfigService('development'));
+    expect(options.level).toBe('debug');
+    expect(options.transport).toEqual({ target: 'pino-pretty' });
+  });
+
+  it.each(['test', 'staging', 'production'] as const)(
+    'uses info level and no transport when NODE_ENV is %s',
+    (nodeEnv) => {
+      const options = buildPinoHttpOptions(fakeConfigService(nodeEnv));
+      expect(options.level).toBe('info');
+      expect(options.transport).toBeUndefined();
+    },
+  );
 });
