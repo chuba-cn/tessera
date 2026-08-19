@@ -3,9 +3,6 @@ import type { Options } from 'pino-http';
 
 const isDevelopment = process.env.NODE_ENV === 'development';
 
-// Extracted from app.module.ts so the exact options actually used at runtime are also what
-// logging.config.spec.ts tests - a config object duplicated between the module and its test
-// can silently drift, which is exactly how the req.headers.cookies typo shipped undetected.
 export const pinoHttpOptions: Options = {
   // Default to production-safe behavior (raw JSON, info level) unless NODE_ENV is explicitly
   // 'development' - anything unset, mistyped, or unrecognized (a staging env that isn't exactly
