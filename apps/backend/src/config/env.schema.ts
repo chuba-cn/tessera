@@ -23,6 +23,7 @@ export const EnvSchema = v.object({
     v.string('DATABASE_URL must be a string'),
     v.regex(/^postgres(ql)?:\/\//, 'DATABASE_URL must be a postgres connection string'),
   ),
+  SENTRY_DSN: v.optional(v.pipe(v.string(), v.url('SENTRY_DSN must be a valid URL'))),
 });
 
 export type EnvConfig = v.InferOutput<typeof EnvSchema>;

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { SentryModule } from '@sentry/nestjs/setup';
 import { LoggerModule } from 'nestjs-pino';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
 import { type EnvConfig, validate } from './config/env.schema';
@@ -10,6 +11,7 @@ import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
   imports: [
+    SentryModule.forRoot(),
     ConfigModule.forRoot({ isGlobal: true, validate }),
     LoggerModule.forRootAsync({
       imports: [ConfigModule],
