@@ -45,6 +45,9 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      - name: Check module boundaries
+        run: pnpm --filter @tessera/backend run check:boundaries
+
       - name: Build
         run: pnpm run build
 
