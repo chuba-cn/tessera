@@ -1,6 +1,7 @@
 import { HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
+import { WideEventService } from '../common/wide-event/wide-event.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { HealthController } from './health.controller';
 
@@ -24,6 +25,7 @@ describe('HealthController', () => {
         { provide: PrismaHealthIndicator, useValue: { pingCheck: jest.fn() } },
         { provide: PrismaService, useValue: {} },
         { provide: getLoggerToken(HealthController.name), useValue: { info: jest.fn() } },
+        { provide: WideEventService, useValue: { enrich: jest.fn(), get: jest.fn(() => ({})) } },
       ],
     }).compile();
 

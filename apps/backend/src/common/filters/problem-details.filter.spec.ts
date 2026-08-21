@@ -1,5 +1,6 @@
 import { type ArgumentsHost, BadRequestException, HttpException } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import type { WideEventService } from '../wide-event/wide-event.service';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
 jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn() }));
@@ -21,13 +22,19 @@ function fakeHost() {
   return { host, status, json };
 }
 
+function fakeWideEventService(): WideEventService & { enrich: jest.Mock } {
+  return { enrich: jest.fn(), get: jest.fn(() => ({})) } as unknown as WideEventService & {
+    enrich: jest.Mock;
+  };
+}
+
 describe('ProblemDetailsFilter', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   it('does not send an expected client error (400) to Sentry', () => {
-    const filter = new ProblemDetailsFilter();
+    const filter = new ProblemDetailsFilter(fakeWideEventService());
     const { host } = fakeHost();
 
     filter.catch(new BadRequestException('bad input'), host);
@@ -36,7 +43,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('sends an unexpected server error (500) to Sentry, marked as unhandled', () => {
-    const filter = new ProblemDetailsFilter();
+    const filter = new ProblemDetailsFilter(fakeWideEventService());
     const { host } = fakeHost();
     const exception = new Error('unexpected');
 
@@ -48,8 +55,22 @@ describe('ProblemDetailsFilter', () => {
     );
   });
 
+  it('enriches the wide event with error type/message for a 500, not for a 400', () => {
+    const wideEvent = fakeWideEventService();
+    const filter = new ProblemDetailsFilter(wideEvent);
+    const { host } = fakeHost();
+
+    filter.catch(new BadRequestException('bad input'), host);
+    expect(wideEvent.enrich).not.toHaveBeenCalled();
+
+    filter.catch(new Error('unexpected'), host);
+    expect(wideEvent.enrich).toHaveBeenCalledWith({
+      error: { type: 'Error', message: 'unexpected' },
+    });
+  });
+
   it('produces an RFC 9457 body for a thrown HttpException', () => {
-    const filter = new ProblemDetailsFilter();
+    const filter = new ProblemDetailsFilter(fakeWideEventService());
     const { host, status, json } = fakeHost();
 
     filter.catch(new BadRequestException('bad input'), host);
@@ -66,7 +87,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('surfaces per-field issues from a ValibotValidationPipe-style body', () => {
-    const filter = new ProblemDetailsFilter();
+    const filter = new ProblemDetailsFilter(fakeWideEventService());
     const { host, json } = fakeHost();
 
     filter.catch(
@@ -83,7 +104,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('produces a 500 Problem Details body for a non-HttpException throwable, without crashing', () => {
-    const filter = new ProblemDetailsFilter();
+    const filter = new ProblemDetailsFilter(fakeWideEventService());
     const { host, status, json } = fakeHost();
 
     filter.catch(new Error('unexpected'), host);
@@ -95,7 +116,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('passes a Terminus health-check-result body through unmodified, not reshaped as Problem Details', () => {
-    const filter = new ProblemDetailsFilter();
+    const filter = new ProblemDetailsFilter(fakeWideEventService());
     const { host, status, json } = fakeHost();
     const healthResult = {
       status: 'error',

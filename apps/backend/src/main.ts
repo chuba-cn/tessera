@@ -1,4 +1,5 @@
 import './instrument';
+import './tracing';
 
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -7,7 +8,6 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import type { Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
-import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 import type { EnvConfig } from './config/env.schema';
 
 async function bootstrap() {
@@ -17,7 +17,9 @@ async function bootstrap() {
 
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
-  app.useGlobalFilters(new ProblemDetailsFilter());
+  // ProblemDetailsFilter is registered as an APP_FILTER provider in app.module.ts, not
+  // constructed here - it now depends on WideEventService, and `new ProblemDetailsFilter()`
+  // would bypass Nest's DI container entirely, leaving that dependency unresolved.
 
   if (configService.get('NODE_ENV', { infer: true }) === 'development') {
     const config = new DocumentBuilder()

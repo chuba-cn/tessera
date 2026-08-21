@@ -70,3 +70,23 @@ describe('buildPinoHttpOptions level selection', () => {
     },
   );
 });
+
+describe('buildPinoHttpOptions autoLogging.ignore', () => {
+  const options = buildPinoHttpOptions(fakeConfigService('production'));
+  const ignore = typeof options.autoLogging === 'object' ? options.autoLogging.ignore : undefined;
+
+  it.each(['/health', '/metrics'])('ignores %s with no query string', (path) => {
+    expect(ignore?.({ url: path } as never)).toBe(true);
+  });
+
+  it.each(['/health?compact=true', '/metrics?foo=bar'])(
+    'still ignores %s even with a query string',
+    (url) => {
+      expect(ignore?.({ url } as never)).toBe(true);
+    },
+  );
+
+  it('does not ignore an unrelated route', () => {
+    expect(ignore?.({ url: '/v1/candidates' } as never)).toBe(false);
+  });
+});

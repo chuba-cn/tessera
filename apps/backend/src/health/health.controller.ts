@@ -5,6 +5,7 @@ import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { SkipEnvelope } from '../common/decorators/skip-envelope.decorator';
 import { apischema } from '../common/openapi/schema-ref';
 import { ValibotValidationPipe } from '../common/pipes/valibot-validation.pipe';
+import { WideEventService } from '../common/wide-event/wide-event.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { type HealthCheckQueryOutput, HealthCheckQuerySchema } from './schemas';
 
@@ -16,6 +17,7 @@ export class HealthController {
     private readonly prisma: PrismaService,
     @InjectPinoLogger(HealthController.name)
     private readonly logger: PinoLogger,
+    private readonly wideEvent: WideEventService,
   ) {}
 
   @Get()
@@ -30,6 +32,7 @@ export class HealthController {
     @Query(new ValibotValidationPipe(HealthCheckQuerySchema))
     query: HealthCheckQueryOutput,
   ) {
+    this.wideEvent.enrich({ checkType: 'liveness' });
     this.logger.info({ event: 'health_check_ping', compact: query.compact }, 'health check ran');
 
     const result = await this.health.check([
