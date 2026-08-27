@@ -45,6 +45,6 @@ describe('HealthController', () => {
     // back - a test that only checked the return value would still pass if check() were changed
     // to this.health.check([]), since the mock's canned response doesn't depend on what indicator
     // functions were actually passed in.
-    expect(prismaIndicator.pingCheck).toHaveBeenCalledWith('database', prisma);
+    expect(prismaIndicator.pingCheck).toHaveBeenCalledWith('database', prisma, { timeout: 5000 });
   });
 });

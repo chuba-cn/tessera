@@ -35,8 +35,12 @@ export class HealthController {
     this.wideEvent.enrich({ checkType: 'liveness' });
     this.logger.info({ event: 'health_check_ping', compact: query.compact }, 'health check ran');
 
+    // Terminus's own default is 1000ms - fine against a same-host CI Postgres, too tight against
+    // a real Neon branch over the internet, where the earlier assertion tightening in the health
+    // e2e test (requiring 200, not tolerating 503) turned a pre-existing latency margin into an
+    // occasional real test failure.
     const result = await this.health.check([
-      () => this.prismaIndicator.pingCheck('database', this.prisma),
+      () => this.prismaIndicator.pingCheck('database', this.prisma, { timeout: 5000 }),
     ]);
 
     return query.compact ? { status: result.status } : result;
