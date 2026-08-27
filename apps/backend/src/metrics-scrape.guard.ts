@@ -6,7 +6,7 @@ import type { EnvConfig } from './config/env.schema';
 // /metrics has no per-user identity to authenticate against - there's no candidate or org
 // session on this route, just a scrape target. A static bearer token (the same pattern
 // Prometheus/Grafana Agent scrape configs already use for authenticated targets) is what's
-// actually appropriate here, not a full auth system this route has no business depending on.
+// actually appropriate here.
 @Injectable()
 export class MetricsScrapeGuard implements CanActivate {
   constructor(private readonly configService: ConfigService<EnvConfig, true>) {}

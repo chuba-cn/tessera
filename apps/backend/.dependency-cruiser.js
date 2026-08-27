@@ -75,6 +75,20 @@ module.exports = {
         pathNot: '^src/(common|prisma|generated|config)/',
       },
     },
+    {
+      name: 'no-direct-prisma-in-domain-modules',
+      severity: 'error',
+      comment:
+        'Anything outside prisma/, common/, config/, generated/, and health/ must go through ' +
+        'TenantScopedService for RLS-protected tables, not PrismaService directly - see ' +
+        "docs/adrs/0004-multi-tenant-isolation.md. health/ is exempt because HealthController's " +
+        'database ping has no tenant context to scope by design - it is checking connectivity, not ' +
+        'reading tenant data.',
+      from: {
+        path: '^(src/(?!prisma/|common/|generated/|config/|health/)[^/]+/|test/|src/[^/]+\\.ts$)',
+      },
+      to: { path: '^src/prisma/prisma\\.service' },
+    },
   ],
   options: {
     tsPreCompilationDeps: true,
