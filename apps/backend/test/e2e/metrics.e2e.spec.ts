@@ -24,3 +24,10 @@ test('metrics endpoint rejects a request with the wrong scrape token', async ({ 
   });
   expect(response.status()).toBe(401);
 });
+
+test('metrics is not also served under the versioned prefix', async ({ request }) => {
+  const response = await request.get('/v1/metrics', {
+    headers: { authorization: `Bearer ${process.env.METRICS_SCRAPE_TOKEN}` },
+  });
+  expect(response.status()).toBe(404);
+});

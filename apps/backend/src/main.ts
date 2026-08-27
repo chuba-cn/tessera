@@ -1,6 +1,7 @@
 import './instrument';
 import './tracing';
 
+import { VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -17,9 +18,10 @@ async function bootstrap() {
 
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
-  // ProblemDetailsFilter is registered as an APP_FILTER provider in app.module.ts, not
-  // constructed here - it now depends on WideEventService, and `new ProblemDetailsFilter()`
-  // would bypass Nest's DI container entirely, leaving that dependency unresolved.
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: '1',
+  });
 
   if (configService.get('NODE_ENV', { infer: true }) === 'development') {
     const config = new DocumentBuilder()

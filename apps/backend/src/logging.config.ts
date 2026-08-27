@@ -14,7 +14,7 @@ export function buildPinoHttpOptions(configService: ConfigService<EnvConfig, tru
     autoLogging: {
       ignore: (req) => {
         const path = req.url?.split('?')[0];
-        return path === '/health' || path === '/metrics';
+        return path === '/v1/health' || path === '/metrics';
       },
     },
     customProps: (_req) => ({}),
