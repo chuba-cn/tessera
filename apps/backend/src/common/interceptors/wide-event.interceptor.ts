@@ -50,7 +50,9 @@ export class WideEventInterceptor implements NestInterceptor {
         this.wideEvent.enrich({ durationMs: Date.now() - start });
 
         const event = this.wideEvent.get();
-        this.logger.info(event, 'request completed');
+        if (this.wideEvent.markLogged()) {
+          this.logger.info(event, 'request completed');
+        }
 
         const span = trace.getActiveSpan();
         if (span) {

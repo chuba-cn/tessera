@@ -1,5 +1,6 @@
 import { type ArgumentsHost, BadRequestException, HttpException } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import { PinoLogger } from 'nestjs-pino';
 import type { WideEventService } from '../wide-event/wide-event.service';
 import { ProblemDetailsFilter } from './problem-details.filter';
 
@@ -22,10 +23,22 @@ function fakeHost() {
   return { host, status, json };
 }
 
-function fakeWideEventService(): WideEventService & { enrich: jest.Mock } {
-  return { enrich: jest.fn(), get: jest.fn(() => ({})) } as unknown as WideEventService & {
+function fakeWideEventService(): WideEventService & {
+  enrich: jest.Mock;
+  markLogged: jest.Mock;
+} {
+  return {
+    enrich: jest.fn(),
+    get: jest.fn(() => ({})),
+    markLogged: jest.fn(() => true),
+  } as unknown as WideEventService & {
     enrich: jest.Mock;
+    markLogged: jest.Mock;
   };
+}
+
+function fakePinoLogger(): PinoLogger & { info: jest.Mock } {
+  return { info: jest.fn() } as unknown as PinoLogger & { info: jest.Mock };
 }
 
 describe('ProblemDetailsFilter', () => {
@@ -34,7 +47,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('does not send an expected client error (400) to Sentry', () => {
-    const filter = new ProblemDetailsFilter(fakeWideEventService());
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
     const { host } = fakeHost();
 
     filter.catch(new BadRequestException('bad input'), host);
@@ -43,7 +56,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('sends an unexpected server error (500) to Sentry, marked as unhandled', () => {
-    const filter = new ProblemDetailsFilter(fakeWideEventService());
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
     const { host } = fakeHost();
     const exception = new Error('unexpected');
 
@@ -51,17 +64,21 @@ describe('ProblemDetailsFilter', () => {
 
     expect(Sentry.captureException).toHaveBeenCalledWith(
       exception,
-      expect.objectContaining({ mechanism: expect.objectContaining({ handled: false }) }),
+      expect.objectContaining({
+        mechanism: expect.objectContaining({ handled: false }),
+      }),
     );
   });
 
   it('enriches the wide event with error type/message for a 500, not for a 400', () => {
     const wideEvent = fakeWideEventService();
-    const filter = new ProblemDetailsFilter(wideEvent);
+    const filter = new ProblemDetailsFilter(wideEvent, fakePinoLogger());
     const { host } = fakeHost();
 
     filter.catch(new BadRequestException('bad input'), host);
-    expect(wideEvent.enrich).not.toHaveBeenCalled();
+    expect(wideEvent.enrich).not.toHaveBeenCalledWith(
+      expect.objectContaining({ error: expect.anything() }),
+    );
 
     filter.catch(new Error('unexpected'), host);
     expect(wideEvent.enrich).toHaveBeenCalledWith({
@@ -70,7 +87,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('produces an RFC 9457 body for a thrown HttpException', () => {
-    const filter = new ProblemDetailsFilter(fakeWideEventService());
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
     const { host, status, json } = fakeHost();
 
     filter.catch(new BadRequestException('bad input'), host);
@@ -87,7 +104,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('surfaces per-field issues from a ValibotValidationPipe-style body', () => {
-    const filter = new ProblemDetailsFilter(fakeWideEventService());
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
     const { host, json } = fakeHost();
 
     filter.catch(
@@ -99,12 +116,14 @@ describe('ProblemDetailsFilter', () => {
     );
 
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ issues: [{ path: 'email', message: 'Invalid' }] }),
+      expect.objectContaining({
+        issues: [{ path: 'email', message: 'Invalid' }],
+      }),
     );
   });
 
   it('produces a 500 Problem Details body for a non-HttpException throwable, without crashing', () => {
-    const filter = new ProblemDetailsFilter(fakeWideEventService());
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
     const { host, status, json } = fakeHost();
 
     filter.catch(new Error('unexpected'), host);
@@ -116,7 +135,7 @@ describe('ProblemDetailsFilter', () => {
   });
 
   it('passes a Terminus health-check-result body through unmodified, not reshaped as Problem Details', () => {
-    const filter = new ProblemDetailsFilter(fakeWideEventService());
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
     const { host, status, json } = fakeHost();
     const healthResult = {
       status: 'error',
@@ -130,5 +149,50 @@ describe('ProblemDetailsFilter', () => {
 
     expect(status).toHaveBeenCalledWith(503);
     expect(json).toHaveBeenCalledWith(healthResult);
+  });
+
+  it('does not log the wide event twice when it was already logged', () => {
+    const wideEvent = fakeWideEventService();
+    wideEvent.markLogged.mockReturnValue(false);
+    const pinoLogger = fakePinoLogger();
+    const filter = new ProblemDetailsFilter(wideEvent, pinoLogger);
+    const { host } = fakeHost();
+
+    filter.catch(new BadRequestException('bad input'), host);
+
+    expect(pinoLogger.info).not.toHaveBeenCalled();
+  });
+
+  it('logs the wide event when nothing has claimed it yet, with statusCode and outcome set', () => {
+    const wideEvent = fakeWideEventService();
+    const pinoLogger = fakePinoLogger();
+    const filter = new ProblemDetailsFilter(wideEvent, pinoLogger);
+    const { host } = fakeHost();
+
+    filter.catch(new BadRequestException('bad input'), host);
+
+    expect(wideEvent.markLogged).toHaveBeenCalledTimes(1);
+    expect(wideEvent.enrich).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: 400, outcome: 'error' }),
+    );
+    expect(pinoLogger.info).toHaveBeenCalledTimes(1);
+    expect(pinoLogger.info).toHaveBeenCalledWith(expect.anything(), 'request completed');
+  });
+
+  it('computes durationMs from the wide event timestamp already set before this filter ran', () => {
+    const wideEvent = fakeWideEventService();
+    const startedAt = new Date(Date.now() - 42).toISOString();
+    (wideEvent.get as jest.Mock).mockReturnValue({ timestamp: startedAt });
+    const pinoLogger = fakePinoLogger();
+    const filter = new ProblemDetailsFilter(wideEvent, pinoLogger);
+    const { host } = fakeHost();
+
+    filter.catch(new BadRequestException('bad input'), host);
+
+    expect(wideEvent.enrich).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMs: expect.any(Number) }),
+    );
+    const [[enrichArg]] = wideEvent.enrich.mock.calls.filter(([patch]) => 'durationMs' in patch);
+    expect(enrichArg.durationMs).toBeGreaterThanOrEqual(42);
   });
 });

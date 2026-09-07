@@ -110,3 +110,33 @@ describe('WideEventService.enrich() denylist guard', () => {
     expect(service.get()).toEqual({ requestId: 'req-1', statusCode: 200 });
   });
 });
+
+describe('WideEventService.markLogged()', () => {
+  it('returns true the first time it is called for a request', () => {
+    const cls = fakeClsService();
+    const service = new WideEventService(cls, fakeConfigService('test'));
+
+    expect(service.markLogged()).toBe(true);
+  });
+
+  it('returns false on every call after the first, for the same request', () => {
+    const cls = fakeClsService();
+    const service = new WideEventService(cls, fakeConfigService('test'));
+
+    service.markLogged();
+
+    expect(service.markLogged()).toBe(false);
+    expect(service.markLogged()).toBe(false);
+  });
+
+  it('returns true independently for a different request, since it reads a per-request store', () => {
+    const firstRequest = fakeClsService();
+    const secondRequest = fakeClsService();
+    const serviceForFirst = new WideEventService(firstRequest, fakeConfigService('test'));
+    const serviceForSecond = new WideEventService(secondRequest, fakeConfigService('test'));
+
+    serviceForFirst.markLogged();
+
+    expect(serviceForSecond.markLogged()).toBe(true);
+  });
+});

@@ -119,4 +119,10 @@ export class WideEventService {
   get(): Record<string, unknown> {
     return this.cls.get('wideEvent') ?? {};
   }
+
+  markLogged(): boolean {
+    const alreadyLogged = this.cls.get('wideEventLogged') === true;
+    this.cls.set('wideEventLogged', true);
+    return !alreadyLogged;
+  }
 }

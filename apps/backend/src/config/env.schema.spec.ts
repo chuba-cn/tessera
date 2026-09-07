@@ -5,6 +5,7 @@ describe('validate (environment config)', () => {
     NODE_ENV: 'development',
     PORT: '4000',
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
+    REDIS_URL: 'redis://localhost:6379',
     METRICS_SCRAPE_TOKEN: 'a-token-that-is-at-least-16-chars',
   };
 
@@ -15,6 +16,7 @@ describe('validate (environment config)', () => {
       DEPLOY_ENV: 'local',
       PORT: 4000,
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
+      REDIS_URL: 'redis://localhost:6379',
       METRICS_SCRAPE_TOKEN: 'a-token-that-is-at-least-16-chars',
     });
   });
@@ -22,6 +24,7 @@ describe('validate (environment config)', () => {
   it('defaults NODE_ENV to production, DEPLOY_ENV to local, and PORT to 3000 when all are missing', () => {
     const result = validate({
       DATABASE_URL: validEnv.DATABASE_URL,
+      REDIS_URL: 'redis://localhost:6379',
       METRICS_SCRAPE_TOKEN: validEnv.METRICS_SCRAPE_TOKEN,
     });
     expect(result.NODE_ENV).toBe('production');
@@ -43,9 +46,10 @@ describe('validate (environment config)', () => {
       validate({
         NODE_ENV: 'development',
         PORT: '3000',
+        REDIS_URL: validEnv.REDIS_URL,
         METRICS_SCRAPE_TOKEN: validEnv.METRICS_SCRAPE_TOKEN,
       }),
-    ).toThrow();
+    ).toThrow(/DATABASE_URL/);
   });
 
   it('throws when DATABASE_URL is not a postgres connection string', () => {
@@ -94,5 +98,16 @@ describe('validate (environment config)', () => {
     expect(() => validate({ ...validEnv, DATABASE_URL: 'mysql://localhost/db' })).toThrow(
       /DATABASE_URL/,
     );
+  });
+
+  it('throws when REDIS_URL is missing', () => {
+    expect(() =>
+      validate({
+        NODE_ENV: 'development',
+        PORT: '3000',
+        DATABASE_URL: validEnv.DATABASE_URL,
+        METRICS_SCRAPE_TOKEN: validEnv.METRICS_SCRAPE_TOKEN,
+      }),
+    ).toThrow(/REDIS_URL/);
   });
 });

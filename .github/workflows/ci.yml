@@ -29,8 +29,18 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://tessera_app:app_pw@localhost:5432/tessera_ci
+      REDIS_URL: redis://localhost:6379
       METRICS_SCRAPE_TOKEN: ci-placeholder-token-not-a-real-secret
       MIGRATE_DATABASE_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/tessera_ci
       RLS_TEST_MIGRATOR_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/postgres
