@@ -50,3 +50,9 @@ jobs:
 
       - name: Test
         run: pnpm run test
+
+      - name: Install Playwright browsers
+        run: pnpm --filter @tessera/backend exec playwright install --with-deps chromium
+
+      - name: Test (e2e)
+        run: pnpm --filter @tessera/backend exec playwright test
