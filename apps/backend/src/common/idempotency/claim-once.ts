@@ -1,10 +1,5 @@
 import { Prisma } from '../../generated/prisma/client';
 
-// A plain SQL identifier: letters, digits, underscores, not starting with a digit. Every
-// identifier this function interpolates (the table name, the unique column, and every column
-// name in `row`) is checked against this before it ever reaches a query string, turning the
-// "must never be user-controlled input" rule below from a comment into something that actually
-// throws if violated, rather than relying on every future caller reading the comment first.
 const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function assertSafeIdentifier(value: string, label: string): void {

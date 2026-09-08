@@ -3,9 +3,6 @@ import { Pool } from 'pg';
 import { PrismaClient } from '../../generated/prisma/client';
 import { claimOnce } from './claim-once';
 
-// Run via `pnpm run test:rls`, against the tessera_migrator/tessera_app roles, not the default
-// `pnpm test`. Role/database bootstrap: docs/adrs/0004-multi-tenant-isolation.md and the
-// "Bootstrap RLS test roles" step in .github/workflows/ci.yml.
 function requireTestUrl(envVar: string): string {
   const value = process.env[envVar];
   if (!value) {
@@ -38,9 +35,6 @@ describe('claimOnce', () => {
   const app = client(APP_URL);
 
   beforeAll(async () => {
-    // DROP first, in case a previous run crashed before its own afterAll ran and left this table
-    // behind. A stray table with this name causes `prisma migrate dev` to report unexpected
-    // schema drift the next time anyone runs it locally.
     await migrator.prisma.$executeRawUnsafe('DROP TABLE IF EXISTS "claim_once_test"');
     await migrator.prisma.$executeRawUnsafe(
       'CREATE TABLE "claim_once_test" (id text PRIMARY KEY, session_id text UNIQUE NOT NULL, amount integer NOT NULL)',
