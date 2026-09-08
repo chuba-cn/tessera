@@ -39,6 +39,10 @@ export const EnvSchema = v.object({
     ),
     'local',
   ),
+  REDIS_URL: v.pipe(
+    v.string('REDIS_URL must be a string'),
+    v.regex(/^rediss?:\/\//, 'REDIS_URL must be a redis connection string'),
+  ),
 });
 
 export type EnvConfig = v.InferOutput<typeof EnvSchema>;

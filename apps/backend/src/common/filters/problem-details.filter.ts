@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { Response } from 'express';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { WideEventService } from '../wide-event/wide-event.service';
 
 interface ProblemDetails {
@@ -39,7 +40,11 @@ function isHealthCheckResult(
 export class ProblemDetailsFilter implements ExceptionFilter {
   private readonly logger = new Logger(ProblemDetailsFilter.name);
 
-  constructor(private readonly wideEvent: WideEventService) {}
+  constructor(
+    private readonly wideEvent: WideEventService,
+    @InjectPinoLogger(ProblemDetailsFilter.name)
+    private readonly wideEventLogger: PinoLogger,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -89,5 +94,17 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     };
 
     response.status(status).type('application/problem+json').json(problem);
+
+    if (this.wideEvent.markLogged()) {
+      const event = this.wideEvent.get();
+      const startedAt =
+        typeof event.timestamp === 'string' ? Date.parse(event.timestamp) : undefined;
+      this.wideEvent.enrich({
+        statusCode: status,
+        outcome: 'error',
+        ...(startedAt !== undefined ? { durationMs: Date.now() - startedAt } : {}),
+      });
+      this.wideEventLogger.info(this.wideEvent.get(), 'request completed');
+    }
   }
 }
