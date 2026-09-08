@@ -3,8 +3,11 @@ import { expect, test } from '@playwright/test';
 test('health endpoint is reachable and reports the database check specifically', async ({
   request,
 }) => {
+  // CI now has a real Postgres reachable via DATABASE_URL (tessera_app), so the health check's
+  // Prisma ping should genuinely succeed - a 503 here means the database connection is actually
+  // broken, not tolerated as a possible outcome.
   const response = await request.get('/health');
-  expect([200, 503]).toContain(response.status());
+  expect(response.status()).toBe(200);
 
   const body = await response.json();
   expect(body).toHaveProperty('status');

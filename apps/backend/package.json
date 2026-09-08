@@ -21,7 +21,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "check:boundaries": "depcruise src test --config .dependency-cruiser.js"
+    "check:boundaries": "depcruise src test --config .dependency-cruiser.js",
+    "test:rls": "NODE_OPTIONS='--experimental-vm-modules -r dotenv/config' jest --testPathIgnorePatterns='[]' --testRegex='integration\\.spec\\.ts$' --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -101,6 +102,9 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "testPathIgnorePatterns": [
+      "integration\\.spec\\.ts$"
+    ]
   }
 }

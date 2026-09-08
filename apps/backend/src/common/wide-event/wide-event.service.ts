@@ -3,9 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
 import { EnvConfig } from '../../config/env.schema';
 
-// Exact denied names, checked after normalization (lowercased, "_"/"-" stripped) so "email",
-// "Email", "user_email", and "emailAddress" all match "email" the same way "faceImage" and
-// "face_image" both match "faceimage". A field named exactly one of these is always denied.
 const DENIED_FIELD_NAMES = new Set([
   'bvn',
   'nin',
@@ -35,11 +32,6 @@ const DENIED_FIELD_NAMES = new Set([
   'idimage',
 ]);
 
-// Broader stems, matched as a substring of the normalized key - catches variants an exact list
-// can't predict in advance (emailAddress, candidatePhoneNumber, faceEmbeddingVector). Biased
-// toward over-blocking on purpose: in dev/test this throws and forces a human decision, which is
-// the correct failure mode for a guard protecting NDPA-regulated biometric and identity data -
-// a silent miss here is worse than an occasional false positive someone has to rename around.
 const DENIED_FIELD_STEMS = [
   'bvn',
   'nin',
