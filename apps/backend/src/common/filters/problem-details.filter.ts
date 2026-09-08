@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import type { Response } from 'express';
 
 interface ProblemDetails {
@@ -63,6 +64,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
         isHttpException ? exception.message : exception,
         (exception as Error)?.stack,
       );
+      Sentry.captureException(exception, {
+        mechanism: { handled: false, type: 'problem_details_filter' },
+      });
     }
 
     const detail =

@@ -1,5 +1,8 @@
 import { type ArgumentsHost, BadRequestException, HttpException } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import { ProblemDetailsFilter } from './problem-details.filter';
+
+jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn() }));
 
 function fakeHost() {
   const json = jest.fn();
@@ -19,6 +22,32 @@ function fakeHost() {
 }
 
 describe('ProblemDetailsFilter', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('does not send an expected client error (400) to Sentry', () => {
+    const filter = new ProblemDetailsFilter();
+    const { host } = fakeHost();
+
+    filter.catch(new BadRequestException('bad input'), host);
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it('sends an unexpected server error (500) to Sentry, marked as unhandled', () => {
+    const filter = new ProblemDetailsFilter();
+    const { host } = fakeHost();
+    const exception = new Error('unexpected');
+
+    filter.catch(exception, host);
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      exception,
+      expect.objectContaining({ mechanism: expect.objectContaining({ handled: false }) }),
+    );
+  });
+
   it('produces an RFC 9457 body for a thrown HttpException', () => {
     const filter = new ProblemDetailsFilter();
     const { host, status, json } = fakeHost();
