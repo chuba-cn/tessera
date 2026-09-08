@@ -37,7 +37,7 @@ describe('HealthController', () => {
   });
 
   it('checks the database via PrismaHealthIndicator.pingCheck, not an empty indicator list', async () => {
-    await controller.check();
+    await controller.check({ compact: false });
 
     // Asserting on the pingCheck call itself, not just the return value HealthCheckService hands
     // back - a test that only checked the return value would still pass if check() were changed

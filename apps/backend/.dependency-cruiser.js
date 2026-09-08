@@ -61,11 +61,6 @@ module.exports = {
       },
     },
     {
-      // depcruise is invoked against both src and test (check:boundaries), but everything above
-      // only recognises src/ as a "from" location - a file under test/ reaching directly into a
-      // domain module's internals (bypassing its index.ts) was completely unenforced. test/ isn't
-      // itself a module with a same-module exemption to worry about, it's just another consumer
-      // that should respect the same public-surface convention when it reaches into src/.
       name: 'no-test-internal-imports',
       severity: 'error',
       comment:
