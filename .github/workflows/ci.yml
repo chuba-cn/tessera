@@ -18,11 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # prisma generate (apps/backend's postinstall) resolves DATABASE_URL eagerly via
-      # prisma.config.ts, even though generation itself never opens a connection. A
-      # syntactically-valid placeholder is enough here - no real database needed until a
-      # future ticket adds tests that actually query one.
       DATABASE_URL: postgresql://user:password@localhost:5432/tessera_ci
+      METRICS_SCRAPE_TOKEN: ci-placeholder-token-not-a-real-secret
     steps:
       - name: Checkout
         uses: actions/checkout@v4

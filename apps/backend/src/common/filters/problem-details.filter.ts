@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { Response } from 'express';
+import { WideEventService } from '../wide-event/wide-event.service';
 
 interface ProblemDetails {
   type: string;
@@ -21,11 +22,6 @@ interface ProblemDetails {
   [extension: string]: unknown;
 }
 
-// Terminus's HealthCheckService.check() throws an HttpException whose response body IS the
-// health check result ({status, info, error, details}), not error text — reshaping it into a
-// generic Problem Details body would discard exactly the per-check detail /health exists to
-// report. Filters only get ArgumentsHost (no getHandler()/getClass()), so unlike
-// EnvelopeInterceptor's @SkipEnvelope() this can't be a metadata-driven skip — detect by shape.
 function isHealthCheckResult(
   body: unknown,
 ): body is { status: string; info: unknown; error: unknown; details: unknown } {
@@ -43,6 +39,8 @@ function isHealthCheckResult(
 export class ProblemDetailsFilter implements ExceptionFilter {
   private readonly logger = new Logger(ProblemDetailsFilter.name);
 
+  constructor(private readonly wideEvent: WideEventService) {}
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -58,8 +56,12 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     }
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      // Replacing Nest's default filter also replaced its logging — without this, every
-      // unhandled 500 produces a bland client response and zero server-side trace to debug from.
+      this.wideEvent.enrich({
+        error: {
+          type: exception instanceof Error ? exception.constructor.name : 'UnknownError',
+          message: exception instanceof Error ? exception.message : String(exception),
+        },
+      });
       this.logger.error(
         isHttpException ? exception.message : exception,
         (exception as Error)?.stack,

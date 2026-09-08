@@ -24,6 +24,21 @@ export const EnvSchema = v.object({
     v.regex(/^postgres(ql)?:\/\//, 'DATABASE_URL must be a postgres connection string'),
   ),
   SENTRY_DSN: v.optional(v.pipe(v.string(), v.url('SENTRY_DSN must be a valid URL'))),
+  OTEL_EXPORTER_OTLP_ENDPOINT: v.optional(
+    v.pipe(v.string(), v.url('OTEL_EXPORTER_OTLP_ENDPOINT must be a valid URL')),
+  ),
+  OTEL_EXPORTER_OTLP_TOKEN: v.optional(v.string()),
+  METRICS_SCRAPE_TOKEN: v.pipe(
+    v.string('METRICS_SCRAPE_TOKEN must be a string'),
+    v.minLength(16, 'METRICS_SCRAPE_TOKEN must be at least 16 characters'),
+  ),
+  DEPLOY_ENV: v.optional(
+    v.picklist(
+      ['local', 'staging', 'production'],
+      'DEPLOY_ENV must be one of: local, staging, production',
+    ),
+    'local',
+  ),
 });
 
 export type EnvConfig = v.InferOutput<typeof EnvSchema>;
@@ -32,10 +47,6 @@ export function validate(config: Record<string, unknown>): EnvConfig {
   const result = v.safeParse(EnvSchema, config);
 
   if (!result.success) {
-    // Every validator above is given its own explicit message, so issue.message here is
-    // always a message we wrote ourselves. It never echoes the actual value someone typed
-    // into the environment variable, which matters once this schema grows to cover secrets
-    // like API keys, not just NODE_ENV/PORT/DATABASE_URL.
     const details = result.issues
       .map((issue) => {
         const key = issue.path?.map((p) => p.key).join('.') ?? '(root)';
