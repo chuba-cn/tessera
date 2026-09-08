@@ -12,6 +12,7 @@ import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
 import { WideEventInterceptor } from './common/interceptors/wide-event.interceptor';
 import { THROTTLER_NAMES } from './common/throttler-names';
+import { buildBaseWideEvent } from './common/wide-event/base-wide-event';
 import { WideEventModule } from './common/wide-event/wide-event.module';
 import { type EnvConfig, validate } from './config/env.schema';
 import { HealthModule } from './health';
@@ -37,13 +38,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
             : randomUUID();
         },
         setup: (cls, req) => {
-          cls.set('wideEvent', {
-            requestId: cls.getId(),
-            timestamp: new Date().toISOString(),
-            method: req.method,
-            path: req.path,
-            service: 'tessera-backend',
-          });
+          cls.set('wideEvent', buildBaseWideEvent(cls, req));
         },
       },
     }),
