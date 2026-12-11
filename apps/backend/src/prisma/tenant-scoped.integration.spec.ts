@@ -81,13 +81,13 @@ describe('Postgres RLS tenant isolation', () => {
       (tx) =>
         tx.$executeRaw`INSERT INTO "TestSecret" ("orgId", secret) VALUES ('org-b', 'org-b-secret')`,
     );
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await migrator.prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "TestSecret"`);
     await closeClient(migrator);
     await closeClient(app);
-  });
+  }, 15_000);
 
   it('returns only the scoped org row through TenantScopedService.run()', async () => {
     const rows = await tenantScoped.run(

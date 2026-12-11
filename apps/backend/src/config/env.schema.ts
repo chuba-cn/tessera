@@ -28,10 +28,6 @@ export const EnvSchema = v.object({
     v.pipe(v.string(), v.url('OTEL_EXPORTER_OTLP_ENDPOINT must be a valid URL')),
   ),
   OTEL_EXPORTER_OTLP_TOKEN: v.optional(v.string()),
-  METRICS_SCRAPE_TOKEN: v.pipe(
-    v.string('METRICS_SCRAPE_TOKEN must be a string'),
-    v.minLength(16, 'METRICS_SCRAPE_TOKEN must be at least 16 characters'),
-  ),
   DEPLOY_ENV: v.optional(
     v.picklist(
       ['local', 'staging', 'production'],

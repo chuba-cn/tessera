@@ -20,7 +20,11 @@ describe('HealthController', () => {
           // mocking it to just echo the array back (instead of returning a canned {status: 'ok'})
           // is what lets this test prove the controller actually wires pingCheck in, not just
           // that it returns whatever the mock was told to return.
-          useValue: { check: jest.fn((indicators) => Promise.all(indicators.map((fn) => fn()))) },
+          useValue: {
+            check: jest.fn((indicators: Array<() => Promise<unknown>>) =>
+              Promise.all(indicators.map((fn) => fn())),
+            ),
+          },
         },
         { provide: PrismaHealthIndicator, useValue: { pingCheck: jest.fn() } },
         { provide: PrismaService, useValue: {} },

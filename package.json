@@ -2,7 +2,7 @@
   "name": "tessera",
   "private": true,
   "engines": {
-    "node": ">=22.12.0",
+    "node": ">=22.19.0",
     "pnpm": ">=9.0.0"
   },
   "packageManager": "pnpm@9.15.0",
@@ -21,7 +21,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.3.0",
     "turbo": "^2.3.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.9.3"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,json}": [

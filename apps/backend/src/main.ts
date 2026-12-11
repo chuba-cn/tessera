@@ -1,5 +1,4 @@
 import './instrument';
-import './tracing';
 
 import { VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -10,6 +9,7 @@ import type { Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import type { EnvConfig } from './config/env.schema';
+import { shutdownTelemetry } from './tracing';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -17,7 +17,6 @@ async function bootstrap() {
   const configService = app.get<ConfigService<EnvConfig, true>>(ConfigService);
 
   app.useLogger(app.get(Logger));
-  app.enableShutdownHooks();
   app.enableVersioning({
     type: VersioningType.URI,
     defaultVersion: '1',
@@ -37,6 +36,24 @@ async function bootstrap() {
     });
     app.use('/reference', apiReference({ content: document }));
   }
+
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    let exitCode = 0;
+    try {
+      await app.close();
+    } catch {
+      exitCode = 1;
+    } finally {
+      await shutdownTelemetry();
+    }
+    process.exit(exitCode);
+  };
+
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 
   await app.listen(configService.get('PORT', { infer: true }));
 }

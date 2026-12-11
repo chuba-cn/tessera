@@ -8,10 +8,13 @@ jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn() }));
 
 function fakeHost() {
   const json = jest.fn();
-  const chainable = { json, type: jest.fn(() => chainable) };
+  const chainable: { json: jest.Mock; type: jest.Mock } = {
+    json,
+    type: jest.fn(() => chainable),
+  };
   const status = jest.fn(() => chainable);
   const response = { status };
-  const request = { url: '/example' };
+  const request = { url: '/example', path: '/example' };
 
   const host = {
     switchToHttp: () => ({
@@ -37,8 +40,11 @@ function fakeWideEventService(): WideEventService & {
   };
 }
 
-function fakePinoLogger(): PinoLogger & { info: jest.Mock } {
-  return { info: jest.fn() } as unknown as PinoLogger & { info: jest.Mock };
+function fakePinoLogger(): PinoLogger & { info: jest.Mock; error: jest.Mock } {
+  return { info: jest.fn(), error: jest.fn() } as unknown as PinoLogger & {
+    info: jest.Mock;
+    error: jest.Mock;
+  };
 }
 
 describe('ProblemDetailsFilter', () => {
@@ -194,5 +200,39 @@ describe('ProblemDetailsFilter', () => {
     );
     const [[enrichArg]] = wideEvent.enrich.mock.calls.filter(([patch]) => 'durationMs' in patch);
     expect(enrichArg.durationMs).toBeGreaterThanOrEqual(42);
+  });
+
+  it('logs 5xx wide events at error level instead of info', () => {
+    const wideEvent = fakeWideEventService();
+    const pinoLogger = fakePinoLogger();
+    const filter = new ProblemDetailsFilter(wideEvent, pinoLogger);
+    const { host } = fakeHost();
+
+    filter.catch(new Error('unexpected'), host);
+
+    expect(pinoLogger.error).toHaveBeenCalledWith(expect.anything(), 'request completed');
+    expect(pinoLogger.info).not.toHaveBeenCalled();
+  });
+
+  it('uses request.path rather than request.url for instance so query strings are not leaked', () => {
+    const json = jest.fn();
+    const chainable: { json: jest.Mock; type: jest.Mock } = {
+      json,
+      type: jest.fn(() => chainable),
+    };
+    const host = {
+      switchToHttp: () => ({
+        getResponse: () => ({ status: jest.fn(() => chainable) }),
+        getRequest: () => ({
+          url: '/v1/invites?token=secret',
+          path: '/v1/invites',
+        }),
+      }),
+    } as unknown as ArgumentsHost;
+
+    const filter = new ProblemDetailsFilter(fakeWideEventService(), fakePinoLogger());
+    filter.catch(new BadRequestException('bad input'), host);
+
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ instance: '/v1/invites' }));
   });
 });

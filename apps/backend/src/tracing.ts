@@ -72,13 +72,12 @@ const sdk = new NodeSDK({
 sdk.start();
 Sentry.validateOpenTelemetrySetup();
 
-// Batch processors buffer before exporting - without an explicit shutdown, a Railway redeploy's
-// SIGTERM (or a crash) discards whatever hasn't flushed yet, which is exactly the telemetry
-// closest to the incident. main.ts's app.enableShutdownHooks() covers Nest's own lifecycle, not
-// this SDK, which runs outside Nest's DI graph entirely.
-process.on('SIGTERM', () => {
-  sdk.shutdown().catch(() => undefined);
-});
-process.on('SIGINT', () => {
-  sdk.shutdown().catch(() => undefined);
-});
+// Exported so main.ts can flush buffered telemetry AFTER NestJS drains in-flight requests and
+// closes Prisma/Redis, instead of racing with Nest's shutdown hooks on SIGTERM/SIGINT.
+export async function shutdownTelemetry(): Promise<void> {
+  try {
+    await sdk.shutdown();
+  } catch {
+    // Best-effort flush during process exit; never block termination.
+  }
+}

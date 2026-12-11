@@ -32,9 +32,11 @@ const DENIED_FIELD_NAMES = new Set([
   'idimage',
 ]);
 
+// Short acronyms match on word boundaries rather than raw substrings so words like
+// "creditsRemaining" or "warning" (which contain "nin") are not falsely rejected.
+const DENIED_FIELD_TOKENS = new Set(['bvn', 'nin']);
+
 const DENIED_FIELD_STEMS = [
-  'bvn',
-  'nin',
   'email',
   'phone',
   'face',
@@ -51,10 +53,19 @@ function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[_-]/g, '');
 }
 
+function tokenizeKey(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[_-]+/)
+    .filter(Boolean);
+}
+
 function isDeniedKey(key: string): boolean {
   const normalized = normalizeKey(key);
   return (
     DENIED_FIELD_NAMES.has(normalized) ||
+    tokenizeKey(key).some((token) => DENIED_FIELD_TOKENS.has(token)) ||
     DENIED_FIELD_STEMS.some((stem) => normalized.includes(stem))
   );
 }
@@ -90,6 +101,27 @@ function stripDeniedFields(value: unknown): unknown {
   return result;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function deepMergePlainObjects(
+  base: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...base };
+
+  for (const [key, value] of Object.entries(patch)) {
+    const existing = merged[key];
+    merged[key] =
+      isPlainObject(existing) && isPlainObject(value)
+        ? deepMergePlainObjects(existing, value)
+        : value;
+  }
+
+  return merged;
+}
+
 @Injectable()
 export class WideEventService {
   private readonly logger = new Logger(WideEventService.name);
@@ -113,7 +145,7 @@ export class WideEventService {
     }
 
     const current = this.cls.get('wideEvent') ?? {};
-    this.cls.set('wideEvent', { ...current, ...patch });
+    this.cls.set('wideEvent', deepMergePlainObjects(current, patch));
   }
 
   get(): Record<string, unknown> {
