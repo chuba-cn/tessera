@@ -4,7 +4,6 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
-import { PrometheusModule } from '@willsoto/nestjs-prometheus';
 import { ClsModule } from 'nestjs-cls';
 import { LoggerModule } from 'nestjs-pino';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
@@ -17,7 +16,6 @@ import { WideEventModule } from './common/wide-event/wide-event.module';
 import { type EnvConfig, validate } from './config/env.schema';
 import { HealthModule } from './health';
 import { buildPinoHttpOptions } from './logging.config';
-import { MetricsController } from './metrics.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { ThrottlerRedisStorage } from './throttler-redis.storage';
 import { ThrottlerStorageModule } from './throttler-storage.module';
@@ -64,7 +62,6 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
         storage,
       }),
     }),
-    PrometheusModule.register({ controller: MetricsController }),
     HealthModule,
     PrismaModule,
     WideEventModule,

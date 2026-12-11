@@ -6,7 +6,6 @@ describe('validate (environment config)', () => {
     PORT: '4000',
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
     REDIS_URL: 'redis://localhost:6379',
-    METRICS_SCRAPE_TOKEN: 'a-token-that-is-at-least-16-chars',
   };
 
   it('accepts a fully valid environment and converts PORT to a number', () => {
@@ -17,7 +16,6 @@ describe('validate (environment config)', () => {
       PORT: 4000,
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
       REDIS_URL: 'redis://localhost:6379',
-      METRICS_SCRAPE_TOKEN: 'a-token-that-is-at-least-16-chars',
     });
   });
 
@@ -25,7 +23,6 @@ describe('validate (environment config)', () => {
     const result = validate({
       DATABASE_URL: validEnv.DATABASE_URL,
       REDIS_URL: 'redis://localhost:6379',
-      METRICS_SCRAPE_TOKEN: validEnv.METRICS_SCRAPE_TOKEN,
     });
     expect(result.NODE_ENV).toBe('production');
     expect(result.DEPLOY_ENV).toBe('local');
@@ -47,7 +44,6 @@ describe('validate (environment config)', () => {
         NODE_ENV: 'development',
         PORT: '3000',
         REDIS_URL: validEnv.REDIS_URL,
-        METRICS_SCRAPE_TOKEN: validEnv.METRICS_SCRAPE_TOKEN,
       }),
     ).toThrow(/DATABASE_URL/);
   });
@@ -80,15 +76,6 @@ describe('validate (environment config)', () => {
     expect(result.DATABASE_URL).toBe('postgres://user:pass@localhost:5432/tessera');
   });
 
-  it('throws when METRICS_SCRAPE_TOKEN is missing', () => {
-    const { METRICS_SCRAPE_TOKEN: _omit, ...rest } = validEnv;
-    expect(() => validate(rest)).toThrow();
-  });
-
-  it('throws when METRICS_SCRAPE_TOKEN is shorter than 16 characters', () => {
-    expect(() => validate({ ...validEnv, METRICS_SCRAPE_TOKEN: 'too-short' })).toThrow();
-  });
-
   it('ignores env vars outside the schema instead of leaking them into the app config', () => {
     const result = validate({ ...validEnv, SOME_UNRELATED_VAR: 'leaked' });
     expect(result).not.toHaveProperty('SOME_UNRELATED_VAR');
@@ -106,7 +93,6 @@ describe('validate (environment config)', () => {
         NODE_ENV: 'development',
         PORT: '3000',
         DATABASE_URL: validEnv.DATABASE_URL,
-        METRICS_SCRAPE_TOKEN: validEnv.METRICS_SCRAPE_TOKEN,
       }),
     ).toThrow(/REDIS_URL/);
   });

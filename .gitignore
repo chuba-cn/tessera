@@ -1,4 +1,5 @@
 node_modules
+.pnpm-store/
 .DS_Store
 .env
 .env.local
@@ -11,6 +12,7 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 CLAUDE.md
+AGENTS.md
 build-steps/
 README.md
 docs/adrs/
@@ -19,3 +21,4 @@ docs/adrs/
 .claude/
 .windsurf/
 *.tsbuildinfo
+apps/backend/effect-exercises/

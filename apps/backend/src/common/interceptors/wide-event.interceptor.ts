@@ -6,9 +6,9 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
-import { trace } from '@opentelemetry/api';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { catchError, finalize, Observable, tap } from 'rxjs';
+import { attachWideEventToActiveSpan } from '../wide-event/span-attributes';
 import { WideEventService } from '../wide-event/wide-event.service';
 
 @Injectable()
@@ -23,6 +23,7 @@ export class WideEventInterceptor implements NestInterceptor {
     const start = Date.now();
     const response = context.switchToHttp().getResponse();
     let outcome: 'success' | 'error' = 'success';
+    let errorStatus: number | undefined;
 
     return next.handle().pipe(
       tap(() => {
@@ -30,10 +31,10 @@ export class WideEventInterceptor implements NestInterceptor {
       }),
       catchError((err) => {
         outcome = 'error';
-        const status =
+        errorStatus =
           err instanceof HttpException ? err.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
         this.wideEvent.enrich({
-          statusCode: status,
+          statusCode: errorStatus,
           error: {
             type: err instanceof Error ? err.constructor.name : 'UnknownError',
             message: err instanceof Error ? err.message : String(err),
@@ -42,6 +43,7 @@ export class WideEventInterceptor implements NestInterceptor {
         throw err;
       }),
       finalize(() => {
+        const finalStatus = outcome === 'success' ? response.statusCode : errorStatus;
         if (outcome === 'success') {
           this.wideEvent.enrich({ statusCode: response.statusCode, outcome });
         } else {
@@ -51,20 +53,12 @@ export class WideEventInterceptor implements NestInterceptor {
 
         const event = this.wideEvent.get();
         if (this.wideEvent.markLogged()) {
-          this.logger.info(event, 'request completed');
-        }
-
-        const span = trace.getActiveSpan();
-        if (span) {
-          for (const [key, value] of Object.entries(event)) {
-            if (
-              typeof value === 'string' ||
-              typeof value === 'number' ||
-              typeof value === 'boolean'
-            ) {
-              span.setAttribute(`wide_event.${key}`, value);
-            }
+          if (typeof finalStatus === 'number' && finalStatus >= HttpStatus.INTERNAL_SERVER_ERROR) {
+            this.logger.error(event, 'request completed');
+          } else {
+            this.logger.info(event, 'request completed');
           }
+          attachWideEventToActiveSpan(event);
         }
       }),
     );

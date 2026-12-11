@@ -1,16 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-  Logger,
-} from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { Response } from 'express';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { attachWideEventToActiveSpan } from '../wide-event/span-attributes';
 import { WideEventService } from '../wide-event/wide-event.service';
 
 interface ProblemDetails {
@@ -38,8 +32,6 @@ function isHealthCheckResult(
 
 @Catch()
 export class ProblemDetailsFilter implements ExceptionFilter {
-  private readonly logger = new Logger(ProblemDetailsFilter.name);
-
   constructor(
     private readonly wideEvent: WideEventService,
     @InjectPinoLogger(ProblemDetailsFilter.name)
@@ -67,10 +59,6 @@ export class ProblemDetailsFilter implements ExceptionFilter {
           message: exception instanceof Error ? exception.message : String(exception),
         },
       });
-      this.logger.error(
-        isHttpException ? exception.message : exception,
-        (exception as Error)?.stack,
-      );
       Sentry.captureException(exception, {
         mechanism: { handled: false, type: 'problem_details_filter' },
       });
@@ -86,7 +74,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       title: STATUS_CODES[status] ?? 'Error',
       status,
       detail: Array.isArray(detail) ? detail.join('; ') : detail,
-      instance: request.url,
+      instance: request.path ?? request.url,
       requestId: request.id ?? randomUUID(),
       ...(typeof body === 'object' && body !== null && 'issues' in body
         ? { issues: (body as { issues?: unknown }).issues }
@@ -104,7 +92,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
         outcome: 'error',
         ...(startedAt !== undefined ? { durationMs: Date.now() - startedAt } : {}),
       });
-      this.wideEventLogger.info(this.wideEvent.get(), 'request completed');
+      const finalEvent = this.wideEvent.get();
+      if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+        this.wideEventLogger.error(finalEvent, 'request completed');
+      } else {
+        this.wideEventLogger.info(finalEvent, 'request completed');
+      }
+      attachWideEventToActiveSpan(finalEvent);
     }
   }
 }

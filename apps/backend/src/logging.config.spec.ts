@@ -75,16 +75,13 @@ describe('buildPinoHttpOptions autoLogging.ignore', () => {
   const options = buildPinoHttpOptions(fakeConfigService('production'));
   const ignore = typeof options.autoLogging === 'object' ? options.autoLogging.ignore : undefined;
 
-  it.each(['/v1/health', '/metrics'])('ignores %s with no query string', (path) => {
-    expect(ignore?.({ url: path } as never)).toBe(true);
+  it('ignores /v1/health with no query string', () => {
+    expect(ignore?.({ url: '/v1/health' } as never)).toBe(true);
   });
 
-  it.each(['/v1/health?compact=true', '/metrics?foo=bar'])(
-    'still ignores %s even with a query string',
-    (url) => {
-      expect(ignore?.({ url } as never)).toBe(true);
-    },
-  );
+  it('still ignores /v1/health even with a query string', () => {
+    expect(ignore?.({ url: '/v1/health?compact=true' } as never)).toBe(true);
+  });
 
   it('does not ignore an unrelated route', () => {
     expect(ignore?.({ url: '/v1/candidates' } as never)).toBe(false);

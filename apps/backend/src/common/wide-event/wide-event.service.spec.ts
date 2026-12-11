@@ -31,7 +31,10 @@ describe('WideEventService.enrich() denylist guard', () => {
 
     service.enrich({ candidate: { id: 'candidate-123' }, statusCode: 200 });
 
-    expect(service.get()).toEqual({ candidate: { id: 'candidate-123' }, statusCode: 200 });
+    expect(service.get()).toEqual({
+      candidate: { id: 'candidate-123' },
+      statusCode: 200,
+    });
   });
 
   it.each(['development', 'test', 'staging'] as const)(
@@ -50,7 +53,9 @@ describe('WideEventService.enrich() denylist guard', () => {
     const service = new WideEventService(cls, fakeConfigService('development'));
 
     expect(() =>
-      service.enrich({ candidate: { id: 'candidate-123', bvn: '00000000000' } }),
+      service.enrich({
+        candidate: { id: 'candidate-123', bvn: '00000000000' },
+      }),
     ).toThrow(/candidate\.bvn/);
   });
 
@@ -69,7 +74,9 @@ describe('WideEventService.enrich() denylist guard', () => {
     const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
     expect(() =>
-      service.enrich({ candidate: { id: 'candidate-123', nin: '00000000000' } }),
+      service.enrich({
+        candidate: { id: 'candidate-123', nin: '00000000000' },
+      }),
     ).not.toThrow();
 
     expect(service.get()).toEqual({ candidate: { id: 'candidate-123' } });
@@ -84,6 +91,8 @@ describe('WideEventService.enrich() denylist guard', () => {
     ['user_email', 'candidate@example.com'],
     ['face_image', 'data:image/png;base64,...'],
     ['candidatePhoneNumber', '+2340000000'],
+    ['candidateNin', '00000000000'],
+    ['user_bvn', '00000000000'],
   ])('catches the near-miss variant "%s", not just the exact denied name', (key, value) => {
     const cls = fakeClsService();
     const service = new WideEventService(cls, fakeConfigService('development'));
@@ -96,7 +105,9 @@ describe('WideEventService.enrich() denylist guard', () => {
     const service = new WideEventService(cls, fakeConfigService('development'));
 
     expect(() =>
-      service.enrich({ candidate: { id: 'candidate-123', face_image: 'data:...' } }),
+      service.enrich({
+        candidate: { id: 'candidate-123', face_image: 'data:...' },
+      }),
     ).toThrow(/candidate\.face_image/);
   });
 
@@ -108,6 +119,18 @@ describe('WideEventService.enrich() denylist guard', () => {
     service.enrich({ statusCode: 200 });
 
     expect(service.get()).toEqual({ requestId: 'req-1', statusCode: 200 });
+  });
+
+  it('deep-merges nested plain objects instead of wiping sibling keys on a later call', () => {
+    const cls = fakeClsService();
+    const service = new WideEventService(cls, fakeConfigService('test'));
+
+    service.enrich({ org: { id: 'org-1', tier: 'enterprise' } });
+    service.enrich({ org: { creditsRemaining: 42 } });
+
+    expect(service.get()).toEqual({
+      org: { id: 'org-1', tier: 'enterprise', creditsRemaining: 42 },
+    });
   });
 });
 

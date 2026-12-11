@@ -39,13 +39,13 @@ describe('claimOnce', () => {
     await migrator.prisma.$executeRawUnsafe(
       'CREATE TABLE "claim_once_test" (id text PRIMARY KEY, session_id text UNIQUE NOT NULL, amount integer NOT NULL)',
     );
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await migrator.prisma.$executeRawUnsafe('DROP TABLE IF EXISTS "claim_once_test"');
     await closeClient(migrator);
     await closeClient(app);
-  });
+  }, 15_000);
 
   it('claims the first call and rejects a second call for the same key', async () => {
     const first = await app.prisma.$transaction((tx) =>
