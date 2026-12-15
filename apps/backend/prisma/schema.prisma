@@ -7,3 +7,15 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model OrgEntitlement {
+  id              String   @id @default(uuid())
+  orgId           String   @unique @map("org_id")
+  tier            String
+  creditAllotment Int      @map("credit_allotment")
+  featureFlags    Json     @default("{}") @map("feature_flags")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("org_entitlements")
+}
