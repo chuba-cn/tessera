@@ -14,6 +14,7 @@ import { THROTTLER_NAMES } from './common/throttler-names';
 import { buildBaseWideEvent } from './common/wide-event/base-wide-event';
 import { WideEventModule } from './common/wide-event/wide-event.module';
 import { type EnvConfig, validate } from './config/env.schema';
+import { EntitlementsModule } from './entitlements';
 import { HealthModule } from './health';
 import { buildPinoHttpOptions } from './logging.config';
 import { PrismaModule } from './prisma/prisma.module';
@@ -65,6 +66,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
     HealthModule,
     PrismaModule,
     WideEventModule,
+    EntitlementsModule,
   ],
   controllers: [],
   providers: [
