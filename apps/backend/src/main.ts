@@ -1,4 +1,5 @@
 import './instrument';
+import './tracing';
 
 import { VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,7 +10,6 @@ import type { Request, Response } from 'express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import type { EnvConfig } from './config/env.schema';
-import { shutdownTelemetry } from './tracing';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -47,7 +47,15 @@ async function bootstrap() {
     } catch {
       exitCode = 1;
     } finally {
-      await shutdownTelemetry();
+      // Loaded lazily so the bare `import './tracing'` at line 2 stays above NestJS/Express
+      // (Biome's organizeImports would otherwise sort a named import below AppModule, breaking OTel
+      // auto-instrumentation).
+      try {
+        const { shutdownTelemetry } = await import('./tracing.js');
+        await shutdownTelemetry();
+      } catch {
+        // Best-effort flush during shutdown; never block process.exit.
+      }
     }
     process.exit(exitCode);
   };
