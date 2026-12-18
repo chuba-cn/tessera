@@ -44,6 +44,8 @@ jobs:
       MIGRATE_DATABASE_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/tessera_ci
       RLS_TEST_MIGRATOR_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/postgres
       RLS_TEST_APP_URL: postgresql://tessera_app:app_pw@localhost:5432/postgres
+      BETTER_AUTH_SECRET: ci-placeholder-better-auth-secret-32chars
+      BETTER_AUTH_URL: http://localhost:3000
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -121,7 +123,18 @@ jobs:
             FROM pg_class
             WHERE relnamespace = 'public'::regnamespace
               AND relkind = 'r'
-              AND relname <> '_prisma_migrations'
+              AND relname NOT IN (
+                '_prisma_migrations',
+                'user',
+                'session',
+                'account',
+                'verification',
+                'organization',
+                'member',
+                'invitation',
+                'sso_provider',
+                'two_factor'
+              )
               AND NOT (relrowsecurity AND relforcerowsecurity);
             IF unprotected IS NOT NULL THEN
               RAISE EXCEPTION 'Table(s) missing ENABLE+FORCE ROW LEVEL SECURITY: %. See docs/adrs/0004-multi-tenant-isolation.md - every migration adding a tenant-scoped table must add its RLS policy in the same migration.', unprotected;
@@ -135,7 +148,18 @@ jobs:
             FROM pg_class c
             WHERE c.relnamespace = 'public'::regnamespace
               AND c.relkind = 'r'
-              AND c.relname <> '_prisma_migrations'
+              AND c.relname NOT IN (
+                '_prisma_migrations',
+                'user',
+                'session',
+                'account',
+                'verification',
+                'organization',
+                'member',
+                'invitation',
+                'sso_provider',
+                'two_factor'
+              )
               AND c.relrowsecurity
               AND NOT EXISTS (
                 SELECT 1 FROM pg_policies p

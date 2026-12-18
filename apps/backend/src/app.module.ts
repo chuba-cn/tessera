@@ -6,6 +6,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { ClsModule } from 'nestjs-cls';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthModule } from './auth';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
@@ -63,6 +64,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
         storage,
       }),
     }),
+    AuthModule,
     HealthModule,
     PrismaModule,
     WideEventModule,

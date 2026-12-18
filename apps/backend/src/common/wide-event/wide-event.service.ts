@@ -144,15 +144,25 @@ export class WideEventService {
       patch = stripDeniedFields(patch) as Record<string, unknown>;
     }
 
+    if (!this.cls.isActive()) return;
+
     const current = this.cls.get('wideEvent') ?? {};
     this.cls.set('wideEvent', deepMergePlainObjects(current, patch));
   }
 
   get(): Record<string, unknown> {
+    if (!this.cls.isActive()) {
+      return {};
+    }
+
     return this.cls.get('wideEvent') ?? {};
   }
 
   markLogged(): boolean {
+    if (!this.cls.isActive()) {
+      return true;
+    }
+
     const alreadyLogged = this.cls.get('wideEventLogged') === true;
     this.cls.set('wideEventLogged', true);
     return !alreadyLogged;

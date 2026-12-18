@@ -39,6 +39,20 @@ export const EnvSchema = v.object({
     v.string('REDIS_URL must be a string'),
     v.regex(/^rediss?:\/\//, 'REDIS_URL must be a redis connection string'),
   ),
+  BETTER_AUTH_SECRET: v.pipe(
+    v.string('BETTER_AUTH_SECRET must be a string'),
+    v.minLength(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
+  ),
+  BETTER_AUTH_URL: v.pipe(
+    v.string('BETTER_AUTH_URL must be a string'),
+    v.url('BETTER_AUTH_URL must be a valid URL'),
+  ),
+  GOOGLE_CLIENT_ID: v.optional(v.pipe(v.string(), v.minLength(1))),
+  GOOGLE_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.minLength(1))),
+  MICROSOFT_CLIENT_ID: v.optional(v.pipe(v.string(), v.minLength(1))),
+  MICROSOFT_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.minLength(1))),
+  GITHUB_CLIENT_ID: v.optional(v.pipe(v.string(), v.minLength(1))),
+  GITHUB_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.minLength(1))),
 });
 
 export type EnvConfig = v.InferOutput<typeof EnvSchema>;
