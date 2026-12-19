@@ -173,7 +173,10 @@ export class BetterAuthService implements OnModuleDestroy {
   private readonly redis: Redis;
   readonly auth: BetterAuthInstance;
 
-  constructor(prisma: PrismaService, configService: ConfigService<EnvConfig, true>) {
+  constructor(
+    private readonly prisma: PrismaService,
+    configService: ConfigService<EnvConfig, true>,
+  ) {
     this.redis = new Redis(configService.get('REDIS_URL', { infer: true }), {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
@@ -189,5 +192,17 @@ export class BetterAuthService implements OnModuleDestroy {
 
   onModuleDestroy() {
     this.redis.disconnect();
+  }
+
+  async findOrgMembership(orgId: string, userId: string): Promise<{ role: string } | null> {
+    return this.prisma.member.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: orgId,
+          userId,
+        },
+      },
+      select: { role: true },
+    });
   }
 }

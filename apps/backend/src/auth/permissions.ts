@@ -1,5 +1,6 @@
 import { createAccessControl } from 'better-auth/plugins/access';
 import { adminAc, defaultStatements, ownerAc } from 'better-auth/plugins/organization/access';
+import type { OrgRole } from './auth.types';
 
 const statement = {
   ...defaultStatements,
@@ -47,4 +48,4 @@ export const orgRoles = {
   recruiter,
   reviewer,
   billing_admin,
-};
+} satisfies Record<OrgRole, ReturnType<typeof ac.newRole>>;
