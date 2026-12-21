@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -18,12 +19,34 @@ import { type EnvConfig, validate } from './config/env.schema';
 import { EntitlementsModule } from './entitlements';
 import { HealthModule } from './health';
 import { buildPinoHttpOptions } from './logging.config';
+import { NotificationsModule } from './notifications';
 import { PrismaModule } from './prisma/prisma.module';
 import { SsoModule } from './sso';
 import { ThrottlerRedisStorage } from './throttler-redis.storage';
 import { ThrottlerStorageModule } from './throttler-storage.module';
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+function parseBullRedisConnection(redisUrl: string) {
+  const url = new URL(redisUrl);
+  const dbMatch = /^\/(\d+)$/.exec(url.pathname);
+  const familyParam = url.searchParams.get('family');
+  const family =
+    familyParam === '0' || familyParam === '4' || familyParam === '6'
+      ? Number(familyParam)
+      : undefined;
+  return {
+    host: url.hostname.replace(/^\[(.*)\]$/, '$1'),
+    port: url.port ? Number(url.port) : 6379,
+    username: url.username ? decodeURIComponent(url.username) : undefined,
+    password: url.password ? decodeURIComponent(url.password) : undefined,
+    db: dbMatch ? Number(dbMatch[1]) : undefined,
+    family,
+    tls: url.protocol === 'rediss:' ? {} : undefined,
+    // BullMQ blocking workers require maxRetriesPerRequest: null.
+    maxRetriesPerRequest: null,
+  };
+}
 
 @Module({
   imports: [
@@ -52,6 +75,13 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
         pinoHttp: buildPinoHttpOptions(configService),
       }),
     }),
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService<EnvConfig, true>) => ({
+        connection: parseBullRedisConnection(configService.get('REDIS_URL', { infer: true })),
+      }),
+    }),
     ThrottlerModule.forRootAsync({
       imports: [ThrottlerStorageModule],
       inject: [ThrottlerRedisStorage],
@@ -65,6 +95,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
         storage,
       }),
     }),
+    NotificationsModule,
     AuthModule,
     HealthModule,
     PrismaModule,

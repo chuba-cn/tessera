@@ -1,5 +1,16 @@
 import * as v from 'valibot';
 
+function isValidSmtpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === 'smtp:' || parsed.protocol === 'smtps:') && parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const EnvSchema = v.object({
   NODE_ENV: v.optional(
     v.picklist(
@@ -53,6 +64,49 @@ export const EnvSchema = v.object({
   MICROSOFT_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.minLength(1))),
   GITHUB_CLIENT_ID: v.optional(v.pipe(v.string(), v.minLength(1))),
   GITHUB_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.minLength(1))),
+  RESEND_API_KEY: v.optional(v.pipe(v.string(), v.minLength(1))),
+  SMTP_URL: v.optional(
+    v.pipe(
+      v.string('SMTP_URL must be a string'),
+      v.check(isValidSmtpUrl, 'SMTP_URL must be a valid smtp:// or smtps:// URL with a hostname'),
+    ),
+  ),
+  EMAIL_FROM: v.optional(
+    v.pipe(
+      v.string('EMAIL_FROM must be a string'),
+      v.regex(
+        /^[^\p{Cc}]+@[^\p{Cc}]+$/u,
+        'EMAIL_FROM must be a valid sender email address without control characters',
+      ),
+    ),
+    'Tessera <no-reply@tessera.local>',
+  ),
+  SUPPORT_EMAIL: v.optional(
+    v.pipe(
+      v.string('SUPPORT_EMAIL must be a string'),
+      v.regex(
+        /^[^\s\p{Cc}@]+@[^\s\p{Cc}@]+\.[^\s\p{Cc}@]+$/u,
+        'SUPPORT_EMAIL must be a valid email address without control characters',
+      ),
+    ),
+  ),
+  SUPPORT_PHONE: v.optional(
+    v.pipe(
+      v.string('SUPPORT_PHONE must be a string'),
+      v.regex(
+        /^\+[1-9]\d{6,14}$/,
+        'SUPPORT_PHONE must be a valid E.164 phone number (e.g. +1234567890)',
+      ),
+    ),
+  ),
+  FRONTEND_URL: v.optional(
+    v.pipe(
+      v.string('FRONTEND_URL must be a string'),
+      v.url('FRONTEND_URL must be a valid URL'),
+      v.regex(/^https?:\/\//, 'FRONTEND_URL must start with http:// or https://'),
+    ),
+    'http://localhost:5173',
+  ),
 });
 
 export type EnvConfig = v.InferOutput<typeof EnvSchema>;
