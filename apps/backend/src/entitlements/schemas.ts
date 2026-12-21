@@ -19,5 +19,15 @@ export const UpsertEntitlementSchema = v.object({
   featureFlags: v.optional(v.record(v.string(), v.boolean()), {}),
 });
 
+export const OrgEntitlementResponseSchema = v.object({
+  id: v.string(),
+  orgId: v.string(),
+  tier: v.picklist(TIER_VALUES),
+  creditAllotment: v.pipe(v.number(), v.integer()),
+  featureFlags: v.record(v.string(), v.boolean()),
+  createdAt: v.pipe(v.string(), v.isoTimestamp()),
+  updatedAt: v.pipe(v.string(), v.isoTimestamp()),
+});
+
 export type UpsertEntitlementDto = v.InferInput<typeof UpsertEntitlementSchema>;
 export type UpsertEntitlementOutput = v.InferOutput<typeof UpsertEntitlementSchema>;

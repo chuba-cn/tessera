@@ -1,5 +1,6 @@
+import type { SchemaObject } from '@nestjs/swagger';
 import { toJsonSchema } from '@valibot/to-json-schema';
-import type * as v from 'valibot';
+import * as v from 'valibot';
 
 /**
  * Convert a Valibot schema into a JSON Schema for OpenAPI, ignoring any errors during
@@ -14,4 +15,57 @@ import type * as v from 'valibot';
  */
 export function apischema(schema: v.GenericSchema) {
   return toJsonSchema(schema, { errorMode: 'ignore', target: 'openapi-3.0' });
+}
+
+/**
+ * Wrap a Valibot response schema in Tessera's standard `{ data, meta: { requestId } }` envelope
+ * produced by `EnvelopeInterceptor`.
+ */
+export function envelopeApiSchema(dataSchema: v.GenericSchema): SchemaObject {
+  return {
+    type: 'object',
+    required: ['data', 'meta'],
+    properties: {
+      data: apischema(dataSchema) as unknown as SchemaObject,
+      meta: {
+        type: 'object',
+        required: ['requestId'],
+        properties: {
+          requestId: { type: 'string' },
+        },
+      },
+    },
+  };
+}
+
+const ProblemDetailsSchema = v.object({
+  type: v.string(),
+  title: v.string(),
+  status: v.pipe(v.number(), v.integer()),
+  detail: v.optional(v.string()),
+  instance: v.optional(v.string()),
+  requestId: v.string(),
+  issues: v.optional(
+    v.array(
+      v.object({
+        path: v.string(),
+        message: v.string(),
+      }),
+    ),
+  ),
+});
+
+export const PROBLEM_DETAILS_API_SCHEMA = apischema(
+  ProblemDetailsSchema,
+) as unknown as SchemaObject;
+
+export function problemDetailsResponse(description: string) {
+  return {
+    description,
+    content: {
+      'application/problem+json': {
+        schema: PROBLEM_DETAILS_API_SCHEMA,
+      },
+    },
+  };
 }

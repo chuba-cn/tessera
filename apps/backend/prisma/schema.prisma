@@ -167,3 +167,19 @@ model SsoProvider {
   @@index([domain])
   @@map("sso_provider")
 }
+
+model CandidateInvite {
+  id                String    @id @default(uuid())
+  orgId             String    @map("org_id")
+  candidateRef      String    @map("candidate_ref")
+  tokenHash         String    @map("token_hash")
+  timeMultiplierPct Int       @default(100) @map("time_multiplier_pct")
+  expiresAt         DateTime  @map("expires_at")
+  redeemedAt        DateTime? @map("redeemed_at")
+  revokedAt         DateTime? @map("revoked_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  @@unique([orgId, tokenHash])
+  @@index([orgId, candidateRef])
+  @@map("candidate_invites")
+}

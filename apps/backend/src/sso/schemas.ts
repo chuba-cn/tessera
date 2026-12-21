@@ -103,5 +103,27 @@ export const RegisterSsoProviderSchema = v.variant('protocol', [
   }),
 ]);
 
+export const SsoProviderSummaryResponseSchema = v.object({
+  id: v.string(),
+  providerId: v.string(),
+  issuer: v.string(),
+  domain: v.string(),
+  protocol: v.picklist(['oidc', 'saml']),
+  domainVerified: v.boolean(),
+  createdAt: v.pipe(v.string(), v.isoTimestamp()),
+});
+
+export const SsoProviderListResponseSchema = v.array(SsoProviderSummaryResponseSchema);
+
+export const RegisteredSsoProviderResponseSchema = v.object({
+  providerId: v.string(),
+  domain: v.string(),
+  domainVerificationToken: v.nullable(v.string()),
+});
+
+export const VerifySsoDomainResponseSchema = v.object({
+  verified: v.boolean(),
+});
+
 export type RegisterSsoProviderDto = v.InferInput<typeof RegisterSsoProviderSchema>;
 export type RegisterSsoProviderOutput = v.InferOutput<typeof RegisterSsoProviderSchema>;
