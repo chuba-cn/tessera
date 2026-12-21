@@ -53,11 +53,24 @@ export const ProviderIdParamSchema = v.pipe(
   ),
 );
 
-const OidcConfigSchema = v.object({
-  clientId: v.pipe(v.string(), v.trim(), v.minLength(1)),
-  clientSecret: v.pipe(v.string(), v.minLength(1)),
-  discoveryEndpoint: v.optional(SafeSsoUrlSchema),
-});
+const OidcConfigSchema = v.pipe(
+  v.object({
+    clientId: v.pipe(v.string(), v.trim(), v.minLength(1)),
+    clientSecret: v.pipe(v.string(), v.minLength(1)),
+    discoveryEndpoint: v.optional(SafeSsoUrlSchema),
+    skipDiscovery: v.optional(v.boolean()),
+    authorizationEndpoint: v.optional(SafeSsoUrlSchema),
+    tokenEndpoint: v.optional(SafeSsoUrlSchema),
+    jwksEndpoint: v.optional(SafeSsoUrlSchema),
+    userInfoEndpoint: v.optional(SafeSsoUrlSchema),
+  }),
+  v.check(
+    (cfg) =>
+      !cfg.skipDiscovery ||
+      Boolean(cfg.authorizationEndpoint && cfg.tokenEndpoint && cfg.jwksEndpoint),
+    'authorizationEndpoint, tokenEndpoint, and jwksEndpoint are required when skipDiscovery is true',
+  ),
+);
 
 const SamlIdpMetadataSchema = v.union(
   [

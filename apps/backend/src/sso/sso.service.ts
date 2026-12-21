@@ -117,10 +117,10 @@ export class SsoService {
                       samlConfig: input.samlConfig,
                     };
 
-              const created = (await this.betterAuth.auth.api.registerSSOProvider({
+              const created = await this.betterAuth.auth.api.registerSSOProvider({
                 body,
                 headers,
-              })) as { domainVerificationToken?: string } | undefined;
+              });
 
               return {
                 providerId: input.providerId,

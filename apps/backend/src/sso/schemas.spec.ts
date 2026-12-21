@@ -146,4 +146,41 @@ describe('SSO Valibot schemas', () => {
     expect(v.safeParse(ProviderIdParamSchema, 'acme-').success).toBe(false);
     expect(v.safeParse(ProviderIdParamSchema, 'a').success).toBe(false);
   });
+
+  it('accepts explicit OIDC endpoints when skipDiscovery is true', () => {
+    const result = v.safeParse(RegisterSsoProviderSchema, {
+      protocol: 'oidc',
+      providerId: 'acme-keycloak',
+      issuer: 'https://sso.acme.com/realms/corp',
+      domain: 'acme.com',
+      oidcConfig: {
+        clientId: 'tessera-app',
+        clientSecret: 'secret-1',
+        skipDiscovery: true,
+        authorizationEndpoint: 'https://sso.acme.com/realms/corp/protocol/openid-connect/auth',
+        tokenEndpoint: 'https://sso.acme.com/realms/corp/protocol/openid-connect/token',
+        jwksEndpoint: 'https://sso.acme.com/realms/corp/protocol/openid-connect/certs',
+      },
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects skipDiscovery: true when authorizationEndpoint, tokenEndpoint, or jwksEndpoint is missing', () => {
+    const result = v.safeParse(RegisterSsoProviderSchema, {
+      protocol: 'oidc',
+      providerId: 'acme-keycloak',
+      issuer: 'https://sso.acme.com/realms/corp',
+      domain: 'acme.com',
+      oidcConfig: {
+        clientId: 'tessera-app',
+        clientSecret: 'secret-1',
+        skipDiscovery: true,
+        authorizationEndpoint: 'https://sso.acme.com/realms/corp/protocol/openid-connect/auth',
+        tokenEndpoint: 'https://sso.acme.com/realms/corp/protocol/openid-connect/token',
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
 });

@@ -9,6 +9,11 @@ import type { EnvConfig } from '../config/env.schema';
 import { NotificationsService } from '../notifications';
 import { PrismaService } from '../prisma/prisma.service';
 import { ac, orgRoles } from './permissions';
+import {
+  decryptSsoQueryResult,
+  encryptSsoMutationArgs,
+  parseEncryptionKey,
+} from './sso-secrets.crypto';
 
 const INCREMENT_TTL_LUA = `
 local current = redis.call('INCR', KEYS[1])
@@ -18,6 +23,20 @@ if current == 1 or ttl < 0 then
 end
 return current
 `;
+
+function createEncryptedSsoPrisma(prisma: PrismaService, key: Buffer) {
+  return prisma.$extends({
+    query: {
+      ssoProvider: {
+        async $allOperations({ operation, args, query }) {
+          const nextArgs = encryptSsoMutationArgs(operation, args, key);
+          const result = await query(nextArgs);
+          return decryptSsoQueryResult(result, key);
+        },
+      },
+    },
+  });
+}
 
 function createBetterAuth(
   prisma: PrismaService,
@@ -39,13 +58,27 @@ function createBetterAuth(
   const githubClientSecret = configService.get('GITHUB_CLIENT_SECRET', {
     infer: true,
   });
+  const ssoEncryptionKey = parseEncryptionKey(
+    configService.get('SSO_ENCRYPTION_KEY', { infer: true }),
+  );
+  const trustedOidcOrigins = configService.get('SSO_TRUSTED_OIDC_ORIGINS', {
+    infer: true,
+  });
+  const encryptedPrisma = createEncryptedSsoPrisma(prisma, ssoEncryptionKey);
 
   return betterAuth({
     appName: 'Tessera',
     secret: configService.get('BETTER_AUTH_SECRET', { infer: true }),
     baseURL: configService.get('BETTER_AUTH_URL', { infer: true }),
     basePath: '/api/auth',
-    database: prismaAdapter(prisma, {
+    // Return SSO_TRUSTED_OIDC_ORIGINS only for in-process context (request === undefined) so
+    // OIDC discovery works without granting IdP origins CSRF or redirect trust on HTTP requests.
+    ...(trustedOidcOrigins.length > 0
+      ? {
+          trustedOrigins: (request) => (request ? [] : trustedOidcOrigins),
+        }
+      : {}),
+    database: prismaAdapter(encryptedPrisma, {
       provider: 'postgresql',
     }),
     emailAndPassword: {
@@ -117,6 +150,11 @@ function createBetterAuth(
     },
     session: {
       storeSessionInDatabase: true,
+    },
+    // Required alongside secondaryStorage so SAML assertion replay IDs, AuthnRequest InResponseTo
+    // records, and 7-day DNS domain verification tokens persist in Postgres across Redis restarts.
+    verification: {
+      storeInDatabase: true,
     },
     rateLimit: {
       enabled: true,

@@ -8,6 +8,7 @@ describe('validate (environment config)', () => {
     REDIS_URL: 'redis://localhost:6379',
     BETTER_AUTH_SECRET: 'a-better-auth-secret-at-least-32-chars',
     BETTER_AUTH_URL: 'http://localhost:3000',
+    SSO_ENCRYPTION_KEY: 'a'.repeat(64),
   };
 
   it('accepts a fully valid environment and converts PORT to a number', () => {
@@ -20,6 +21,8 @@ describe('validate (environment config)', () => {
       REDIS_URL: 'redis://localhost:6379',
       BETTER_AUTH_SECRET: 'a-better-auth-secret-at-least-32-chars',
       BETTER_AUTH_URL: 'http://localhost:3000',
+      SSO_ENCRYPTION_KEY: 'a'.repeat(64),
+      SSO_TRUSTED_OIDC_ORIGINS: [],
       EMAIL_FROM: 'Tessera <no-reply@tessera.local>',
       FRONTEND_URL: 'http://localhost:5173',
     });
@@ -31,10 +34,12 @@ describe('validate (environment config)', () => {
       REDIS_URL: validEnv.REDIS_URL,
       BETTER_AUTH_SECRET: validEnv.BETTER_AUTH_SECRET,
       BETTER_AUTH_URL: validEnv.BETTER_AUTH_URL,
+      SSO_ENCRYPTION_KEY: validEnv.SSO_ENCRYPTION_KEY,
     });
     expect(result.NODE_ENV).toBe('production');
     expect(result.DEPLOY_ENV).toBe('local');
     expect(result.PORT).toBe(3000);
+    expect(result.SSO_TRUSTED_OIDC_ORIGINS).toEqual([]);
     expect(result.EMAIL_FROM).toBe('Tessera <no-reply@tessera.local>');
     expect(result.FRONTEND_URL).toBe('http://localhost:5173');
   });
@@ -49,15 +54,8 @@ describe('validate (environment config)', () => {
   });
 
   it('throws when DATABASE_URL is missing', () => {
-    expect(() =>
-      validate({
-        NODE_ENV: 'development',
-        PORT: '3000',
-        REDIS_URL: validEnv.REDIS_URL,
-        BETTER_AUTH_SECRET: validEnv.BETTER_AUTH_SECRET,
-        BETTER_AUTH_URL: validEnv.BETTER_AUTH_URL,
-      }),
-    ).toThrow(/DATABASE_URL/);
+    const { DATABASE_URL: _omit, ...rest } = validEnv;
+    expect(() => validate(rest)).toThrow(/DATABASE_URL/);
   });
 
   it('throws when DATABASE_URL is not a postgres connection string', () => {
@@ -100,15 +98,8 @@ describe('validate (environment config)', () => {
   });
 
   it('throws when REDIS_URL is missing', () => {
-    expect(() =>
-      validate({
-        NODE_ENV: 'development',
-        PORT: '3000',
-        DATABASE_URL: validEnv.DATABASE_URL,
-        BETTER_AUTH_SECRET: validEnv.BETTER_AUTH_SECRET,
-        BETTER_AUTH_URL: validEnv.BETTER_AUTH_URL,
-      }),
-    ).toThrow(/REDIS_URL/);
+    const { REDIS_URL: _omit, ...rest } = validEnv;
+    expect(() => validate(rest)).toThrow(/REDIS_URL/);
   });
 
   it('throws when BETTER_AUTH_SECRET is missing', () => {
@@ -167,5 +158,46 @@ describe('validate (environment config)', () => {
     expect(() => validate({ ...validEnv, FRONTEND_URL: 'javascript:alert(1)' })).toThrow(
       /FRONTEND_URL/,
     );
+  });
+
+  it('throws when SSO_ENCRYPTION_KEY is missing or not 64 hex chars', () => {
+    const { SSO_ENCRYPTION_KEY: _omit, ...rest } = validEnv;
+    expect(() => validate(rest)).toThrow(/SSO_ENCRYPTION_KEY/);
+    expect(() => validate({ ...validEnv, SSO_ENCRYPTION_KEY: 'not-hex' })).toThrow(
+      /SSO_ENCRYPTION_KEY/,
+    );
+    expect(() => validate({ ...validEnv, SSO_ENCRYPTION_KEY: 'a'.repeat(63) })).toThrow(
+      /SSO_ENCRYPTION_KEY/,
+    );
+  });
+
+  it('parses and normalizes comma-separated bare https origins in SSO_TRUSTED_OIDC_ORIGINS', () => {
+    const result = validate({
+      ...validEnv,
+      SSO_TRUSTED_OIDC_ORIGINS:
+        ' https://LOGIN.microsoftonline.com/ , https://accounts.google.com ',
+    });
+    expect(result.SSO_TRUSTED_OIDC_ORIGINS).toEqual([
+      'https://login.microsoftonline.com',
+      'https://accounts.google.com',
+    ]);
+  });
+
+  it('rejects non-https, path-bearing, wildcard, and credentialed entries in SSO_TRUSTED_OIDC_ORIGINS', () => {
+    expect(() =>
+      validate({ ...validEnv, SSO_TRUSTED_OIDC_ORIGINS: 'http://idp.example.com' }),
+    ).toThrow(/SSO_TRUSTED_OIDC_ORIGINS/);
+    expect(() =>
+      validate({ ...validEnv, SSO_TRUSTED_OIDC_ORIGINS: 'https://idp.example.com/path' }),
+    ).toThrow(/SSO_TRUSTED_OIDC_ORIGINS/);
+    expect(() => validate({ ...validEnv, SSO_TRUSTED_OIDC_ORIGINS: 'https://*' })).toThrow(
+      /SSO_TRUSTED_OIDC_ORIGINS/,
+    );
+    expect(() => validate({ ...validEnv, SSO_TRUSTED_OIDC_ORIGINS: 'https://*.okta.com' })).toThrow(
+      /SSO_TRUSTED_OIDC_ORIGINS/,
+    );
+    expect(() =>
+      validate({ ...validEnv, SSO_TRUSTED_OIDC_ORIGINS: 'https://user:pass@idp.example.com' }),
+    ).toThrow(/SSO_TRUSTED_OIDC_ORIGINS/);
   });
 });
