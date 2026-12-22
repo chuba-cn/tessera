@@ -6,6 +6,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { openAPI, organization, twoFactor } from 'better-auth/plugins';
 import Redis from 'ioredis';
 import type { EnvConfig } from '../config/env.schema';
+import { NotificationsService } from '../notifications';
 import { PrismaService } from '../prisma/prisma.service';
 import { ac, orgRoles } from './permissions';
 
@@ -22,7 +23,7 @@ function createBetterAuth(
   prisma: PrismaService,
   redis: Redis,
   configService: ConfigService<EnvConfig, true>,
-  logger: Logger,
+  notifications: NotificationsService,
 ) {
   const googleClientId = configService.get('GOOGLE_CLIENT_ID', { infer: true });
   const googleClientSecret = configService.get('GOOGLE_CLIENT_SECRET', {
@@ -49,13 +50,21 @@ function createBetterAuth(
     }),
     emailAndPassword: {
       enabled: true,
-      sendResetPassword: async ({ user }) => {
-        logger.log(`Password reset requested for userId=${user.id}`);
+      sendResetPassword: async ({ user, url }) => {
+        await notifications.enqueueEmail(user.email, {
+          template: 'password-reset',
+          recipientName: user.name.trim() || 'there',
+          resetUrl: url,
+        });
       },
     },
     emailVerification: {
-      sendVerificationEmail: async ({ user }) => {
-        logger.log(`Email verification requested for userId=${user.id}`);
+      sendVerificationEmail: async ({ user, url }) => {
+        await notifications.enqueueEmail(user.email, {
+          template: 'email-verification',
+          recipientName: user.name.trim() || 'there',
+          verifyUrl: url,
+        });
       },
     },
     socialProviders: {
@@ -150,8 +159,31 @@ function createBetterAuth(
             },
           },
         },
-        sendInvitationEmail: async ({ id, organization: org }) => {
-          logger.log(`Org invitation ${id} created for orgId=${org.id}`);
+        sendInvitationEmail: async ({
+          id,
+          email,
+          role,
+          inviter,
+          organization: org,
+          invitation,
+        }) => {
+          const frontendUrl = configService.get('FRONTEND_URL', {
+            infer: true,
+          });
+          const acceptUrl = new URL('/accept-invitation', frontendUrl);
+          acceptUrl.searchParams.set('id', id);
+
+          await notifications.enqueueEmail(
+            email,
+            {
+              template: 'org-invitation',
+              organizationName: org.name,
+              inviterName: inviter.user.name.trim() || inviter.user.email || 'A teammate',
+              role,
+              acceptUrl: acceptUrl.toString(),
+            },
+            { jobId: `org-invite-${id}-${invitation.expiresAt.getTime()}` },
+          );
         },
       }),
       sso({
@@ -168,8 +200,12 @@ function createBetterAuth(
       twoFactor({
         issuer: 'Tessera',
         otpOptions: {
-          sendOTP: async ({ user }) => {
-            logger.log(`2FA Email OTP requested for userId=${user.id}`);
+          sendOTP: async ({ user, otp }) => {
+            await notifications.enqueueEmail(user.email, {
+              template: 'two-factor-otp',
+              recipientName: user.name.trim() || 'there',
+              otpCode: otp,
+            });
           },
         },
       }),
@@ -191,6 +227,7 @@ export class BetterAuthService implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     configService: ConfigService<EnvConfig, true>,
+    notifications: NotificationsService,
   ) {
     this.redis = new Redis(configService.get('REDIS_URL', { infer: true }), {
       enableOfflineQueue: false,
@@ -202,7 +239,7 @@ export class BetterAuthService implements OnModuleDestroy {
       this.logger.warn(`better-auth redis connection error: ${err.message}`);
     });
 
-    this.auth = createBetterAuth(prisma, this.redis, configService, this.logger);
+    this.auth = createBetterAuth(prisma, this.redis, configService, notifications);
   }
 
   onModuleDestroy() {

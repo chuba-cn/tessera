@@ -20,6 +20,8 @@ describe('validate (environment config)', () => {
       REDIS_URL: 'redis://localhost:6379',
       BETTER_AUTH_SECRET: 'a-better-auth-secret-at-least-32-chars',
       BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_FROM: 'Tessera <no-reply@tessera.local>',
+      FRONTEND_URL: 'http://localhost:5173',
     });
   });
 
@@ -33,6 +35,8 @@ describe('validate (environment config)', () => {
     expect(result.NODE_ENV).toBe('production');
     expect(result.DEPLOY_ENV).toBe('local');
     expect(result.PORT).toBe(3000);
+    expect(result.EMAIL_FROM).toBe('Tessera <no-reply@tessera.local>');
+    expect(result.FRONTEND_URL).toBe('http://localhost:5173');
   });
 
   it('accepts an explicit DEPLOY_ENV value', () => {
@@ -121,6 +125,47 @@ describe('validate (environment config)', () => {
   it('throws when BETTER_AUTH_URL is not a valid URL', () => {
     expect(() => validate({ ...validEnv, BETTER_AUTH_URL: 'not-a-url' })).toThrow(
       /BETTER_AUTH_URL/,
+    );
+  });
+
+  it('accepts valid smtp:// and smtps:// SMTP_URL values and rejects invalid ones', () => {
+    expect(validate({ ...validEnv, SMTP_URL: 'smtp://localhost:1025' }).SMTP_URL).toBe(
+      'smtp://localhost:1025',
+    );
+    expect(
+      validate({ ...validEnv, SMTP_URL: 'smtps://user:pass@mail.example.com:465' }).SMTP_URL,
+    ).toBe('smtps://user:pass@mail.example.com:465');
+    expect(() => validate({ ...validEnv, SMTP_URL: 'http://localhost:1025' })).toThrow(/SMTP_URL/);
+    expect(() => validate({ ...validEnv, SMTP_URL: 'smtp://' })).toThrow(/SMTP_URL/);
+  });
+
+  it('rejects EMAIL_FROM with CRLF injection or missing @', () => {
+    expect(() => validate({ ...validEnv, EMAIL_FROM: 'not-an-email' })).toThrow(/EMAIL_FROM/);
+    expect(() =>
+      validate({ ...validEnv, EMAIL_FROM: 'a@b.com\r\nBcc: evil@attacker.test' }),
+    ).toThrow(/EMAIL_FROM/);
+  });
+
+  it('validates optional SUPPORT_EMAIL and E.164 SUPPORT_PHONE without hardcoding defaults', () => {
+    const valid = validate({
+      ...validEnv,
+      SUPPORT_EMAIL: 'support@example.com',
+      SUPPORT_PHONE: '+14155550199',
+    });
+    expect(valid.SUPPORT_EMAIL).toBe('support@example.com');
+    expect(valid.SUPPORT_PHONE).toBe('+14155550199');
+
+    expect(() =>
+      validate({ ...validEnv, SUPPORT_EMAIL: 'bad@example.com\r\nBcc: evil@test.com' }),
+    ).toThrow(/SUPPORT_EMAIL/);
+    expect(() => validate({ ...validEnv, SUPPORT_PHONE: '4155550199' })).toThrow(/SUPPORT_PHONE/);
+    expect(() => validate({ ...validEnv, SUPPORT_PHONE: '+123' })).toThrow(/SUPPORT_PHONE/);
+  });
+
+  it('rejects non-HTTP(S) FRONTEND_URL schemes such as javascript:', () => {
+    expect(() => validate({ ...validEnv, FRONTEND_URL: 'not-a-url' })).toThrow(/FRONTEND_URL/);
+    expect(() => validate({ ...validEnv, FRONTEND_URL: 'javascript:alert(1)' })).toThrow(
+      /FRONTEND_URL/,
     );
   });
 });

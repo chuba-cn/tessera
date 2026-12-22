@@ -1,0 +1,16 @@
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: tessera-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # Local SMTP server (set SMTP_URL=smtp://localhost:1025 in apps/backend/.env)
+      - "8025:8025" # Web inbox UI (open http://localhost:8025)
+    environment:
+      - TZ=UTC
+      - MP_DATABASE=/data/mailpit.db
+    volumes:
+      - mailpit_data:/data
+
+volumes:
+  mailpit_data:
