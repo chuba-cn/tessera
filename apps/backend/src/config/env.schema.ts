@@ -1,5 +1,30 @@
 import * as v from 'valibot';
 
+const HttpsOriginSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.url('Each entry in SSO_TRUSTED_OIDC_ORIGINS must be a valid URL'),
+  v.check((raw) => {
+    if (raw.includes('*') || raw.includes('?')) {
+      return false;
+    }
+    try {
+      const parsed = new URL(raw);
+      return (
+        parsed.protocol === 'https:' &&
+        parsed.username === '' &&
+        parsed.password === '' &&
+        parsed.pathname === '/' &&
+        parsed.search === '' &&
+        parsed.hash === ''
+      );
+    } catch {
+      return false;
+    }
+  }, 'Each entry in SSO_TRUSTED_OIDC_ORIGINS must be a bare https:// origin without wildcards, credentials, path, query, or hash'),
+  v.transform((raw) => new URL(raw).origin),
+);
+
 function isValidSmtpUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
@@ -57,6 +82,26 @@ export const EnvSchema = v.object({
   BETTER_AUTH_URL: v.pipe(
     v.string('BETTER_AUTH_URL must be a string'),
     v.url('BETTER_AUTH_URL must be a valid URL'),
+  ),
+  SSO_ENCRYPTION_KEY: v.pipe(
+    v.string('SSO_ENCRYPTION_KEY must be a string'),
+    v.regex(
+      /^[0-9a-fA-F]{64}$/,
+      'SSO_ENCRYPTION_KEY must be a 64-character hex string (generate with `openssl rand -hex 32`)',
+    ),
+  ),
+  SSO_TRUSTED_OIDC_ORIGINS: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((raw) =>
+        raw
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0),
+      ),
+      v.array(HttpsOriginSchema),
+    ),
+    '',
   ),
   GOOGLE_CLIENT_ID: v.optional(v.pipe(v.string(), v.minLength(1))),
   GOOGLE_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.minLength(1))),

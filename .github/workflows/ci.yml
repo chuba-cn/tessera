@@ -46,6 +46,7 @@ jobs:
       RLS_TEST_APP_URL: postgresql://tessera_app:app_pw@localhost:5432/postgres
       BETTER_AUTH_SECRET: ci-placeholder-better-auth-secret-32chars
       BETTER_AUTH_URL: http://localhost:3000
+      SSO_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - name: Checkout
         uses: actions/checkout@v4
