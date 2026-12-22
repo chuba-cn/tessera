@@ -45,7 +45,24 @@ async function bootstrap() {
     app.getHttpAdapter().get('/openapi.json', (_req: Request, res: Response) => {
       res.json(document);
     });
-    app.use('/reference', apiReference({ content: document }));
+    app.use(
+      '/reference',
+      apiReference({
+        sources: [
+          {
+            title: 'Tessera API',
+            slug: 'tessera-api',
+            content: document,
+            default: true,
+          },
+          {
+            title: 'Better-Auth API',
+            slug: 'better-auth',
+            url: '/api/auth/open-api/generate-schema',
+          },
+        ],
+      }),
+    );
   }
 
   let shuttingDown = false;

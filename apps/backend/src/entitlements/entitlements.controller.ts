@@ -1,12 +1,28 @@
 import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
-import { ApiBody, ApiTags, type SchemaObject } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+  type SchemaObject,
+} from '@nestjs/swagger';
 import { OrgMemberGuard, RequireOrgRoles, SessionGuard } from '../auth';
-import { apischema } from '../common/openapi/schema-ref';
+import { apischema, envelopeApiSchema, problemDetailsResponse } from '../common/openapi/schema-ref';
 import { ValibotValidationPipe } from '../common/pipes/valibot-validation.pipe';
 import { EntitlementsService } from './entitlements.service';
-import { OrgIdParamSchema, type UpsertEntitlementOutput, UpsertEntitlementSchema } from './schemas';
+import {
+  OrgEntitlementResponseSchema,
+  OrgIdParamSchema,
+  type UpsertEntitlementOutput,
+  UpsertEntitlementSchema,
+} from './schemas';
 
 @ApiTags('entitlements')
+@ApiUnauthorizedResponse(problemDetailsResponse('Authentication required'))
+@ApiForbiddenResponse(problemDetailsResponse('Missing organization membership or required role'))
 @UseGuards(SessionGuard, OrgMemberGuard)
 @Controller('orgs/:orgId/entitlements')
 export class EntitlementsController {
@@ -14,6 +30,11 @@ export class EntitlementsController {
 
   @Get()
   @RequireOrgRoles('owner', 'admin', 'billing_admin', 'recruiter', 'reviewer')
+  @ApiOkResponse({
+    description: 'Organization entitlement configuration',
+    schema: envelopeApiSchema(OrgEntitlementResponseSchema),
+  })
+  @ApiNotFoundResponse(problemDetailsResponse('Organization entitlements not provisioned'))
   getForOrg(@Param('orgId', new ValibotValidationPipe(OrgIdParamSchema)) orgId: string) {
     return this.entitlements.getForOrg(orgId);
   }
@@ -23,6 +44,11 @@ export class EntitlementsController {
   @ApiBody({
     schema: apischema(UpsertEntitlementSchema) as unknown as SchemaObject,
   })
+  @ApiOkResponse({
+    description: 'Updated organization entitlement configuration',
+    schema: envelopeApiSchema(OrgEntitlementResponseSchema),
+  })
+  @ApiBadRequestResponse(problemDetailsResponse('Validation failed'))
   upsertForOrg(
     @Param('orgId', new ValibotValidationPipe(OrgIdParamSchema)) orgId: string,
     @Body(new ValibotValidationPipe(UpsertEntitlementSchema)) body: UpsertEntitlementOutput,

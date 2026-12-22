@@ -3,7 +3,7 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
-import { organization, twoFactor } from 'better-auth/plugins';
+import { openAPI, organization, twoFactor } from 'better-auth/plugins';
 import Redis from 'ioredis';
 import type { EnvConfig } from '../config/env.schema';
 import { PrismaService } from '../prisma/prisma.service';
@@ -173,6 +173,9 @@ function createBetterAuth(
           },
         },
       }),
+      ...(configService.get('NODE_ENV', { infer: true }) === 'development'
+        ? [openAPI({ disableDefaultReference: true })]
+        : []),
     ],
   });
 }
