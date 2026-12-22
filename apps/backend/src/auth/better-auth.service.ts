@@ -113,6 +113,18 @@ function createBetterAuth(
       enabled: true,
       storage: 'secondary-storage',
     },
+    // Block direct HTTP access to @better-auth/sso management endpoints so all provider
+    // mutations and reads must go through SsoController (which enforces Entitlements + RBAC).
+    // In-process auth.api.* calls and SSO login/callback/SP-metadata routes stay active.
+    disabledPaths: [
+      '/sso/register',
+      '/sso/verify-domain',
+      '/sso/request-domain-verification',
+      '/sso/update-provider',
+      '/sso/delete-provider',
+      '/sso/providers',
+      '/sso/get-provider',
+    ],
     advanced: {
       ipAddress: {
         ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'],
@@ -203,6 +215,39 @@ export class BetterAuthService implements OnModuleDestroy {
         },
       },
       select: { role: true },
+    });
+  }
+
+  async listOrgSsoProviders(orgId: string) {
+    const rows = await this.prisma.ssoProvider.findMany({
+      where: { organizationId: orgId },
+      select: {
+        id: true,
+        providerId: true,
+        issuer: true,
+        domain: true,
+        domainVerified: true,
+        samlConfig: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      providerId: row.providerId,
+      issuer: row.issuer,
+      domain: row.domain,
+      protocol: row.samlConfig ? ('saml' as const) : ('oidc' as const),
+      domainVerified: row.domainVerified ?? false,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async findOrgSsoProvider(orgId: string, providerId: string) {
+    return this.prisma.ssoProvider.findFirst({
+      where: { organizationId: orgId, providerId },
+      select: { id: true, providerId: true, domain: true },
     });
   }
 }

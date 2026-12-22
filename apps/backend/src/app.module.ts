@@ -19,6 +19,7 @@ import { EntitlementsModule } from './entitlements';
 import { HealthModule } from './health';
 import { buildPinoHttpOptions } from './logging.config';
 import { PrismaModule } from './prisma/prisma.module';
+import { SsoModule } from './sso';
 import { ThrottlerRedisStorage } from './throttler-redis.storage';
 import { ThrottlerStorageModule } from './throttler-storage.module';
 
@@ -69,6 +70,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
     PrismaModule,
     WideEventModule,
     EntitlementsModule,
+    SsoModule,
   ],
   controllers: [],
   providers: [
