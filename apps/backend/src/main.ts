@@ -6,13 +6,18 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
-import type { Request, Response } from 'express';
+import { toNodeHandler } from 'better-auth/node';
+import { json, type Request, type Response, urlencoded } from 'express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import { BetterAuthService } from './auth';
 import type { EnvConfig } from './config/env.schema';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, {
+    bodyParser: false,
+    bufferLogs: true,
+  });
 
   const configService = app.get<ConfigService<EnvConfig, true>>(ConfigService);
 
@@ -21,6 +26,12 @@ async function bootstrap() {
     type: VersioningType.URI,
     defaultVersion: '1',
   });
+
+  const expressApp = app.getHttpAdapter().getInstance();
+  const betterAuthService = app.get(BetterAuthService);
+  expressApp.all('/api/auth/*splat', toNodeHandler(betterAuthService.auth));
+  expressApp.use(json({ limit: '1mb' }));
+  expressApp.use(urlencoded({ extended: true, limit: '1mb' }));
 
   if (configService.get('NODE_ENV', { infer: true }) === 'development') {
     const config = new DocumentBuilder()

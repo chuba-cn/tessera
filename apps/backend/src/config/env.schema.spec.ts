@@ -6,6 +6,8 @@ describe('validate (environment config)', () => {
     PORT: '4000',
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
     REDIS_URL: 'redis://localhost:6379',
+    BETTER_AUTH_SECRET: 'a-better-auth-secret-at-least-32-chars',
+    BETTER_AUTH_URL: 'http://localhost:3000',
   };
 
   it('accepts a fully valid environment and converts PORT to a number', () => {
@@ -16,13 +18,17 @@ describe('validate (environment config)', () => {
       PORT: 4000,
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
       REDIS_URL: 'redis://localhost:6379',
+      BETTER_AUTH_SECRET: 'a-better-auth-secret-at-least-32-chars',
+      BETTER_AUTH_URL: 'http://localhost:3000',
     });
   });
 
   it('defaults NODE_ENV to production, DEPLOY_ENV to local, and PORT to 3000 when all are missing', () => {
     const result = validate({
       DATABASE_URL: validEnv.DATABASE_URL,
-      REDIS_URL: 'redis://localhost:6379',
+      REDIS_URL: validEnv.REDIS_URL,
+      BETTER_AUTH_SECRET: validEnv.BETTER_AUTH_SECRET,
+      BETTER_AUTH_URL: validEnv.BETTER_AUTH_URL,
     });
     expect(result.NODE_ENV).toBe('production');
     expect(result.DEPLOY_ENV).toBe('local');
@@ -44,6 +50,8 @@ describe('validate (environment config)', () => {
         NODE_ENV: 'development',
         PORT: '3000',
         REDIS_URL: validEnv.REDIS_URL,
+        BETTER_AUTH_SECRET: validEnv.BETTER_AUTH_SECRET,
+        BETTER_AUTH_URL: validEnv.BETTER_AUTH_URL,
       }),
     ).toThrow(/DATABASE_URL/);
   });
@@ -93,7 +101,26 @@ describe('validate (environment config)', () => {
         NODE_ENV: 'development',
         PORT: '3000',
         DATABASE_URL: validEnv.DATABASE_URL,
+        BETTER_AUTH_SECRET: validEnv.BETTER_AUTH_SECRET,
+        BETTER_AUTH_URL: validEnv.BETTER_AUTH_URL,
       }),
     ).toThrow(/REDIS_URL/);
+  });
+
+  it('throws when BETTER_AUTH_SECRET is missing', () => {
+    const { BETTER_AUTH_SECRET: _omit, ...rest } = validEnv;
+    expect(() => validate(rest)).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  it('throws when BETTER_AUTH_SECRET is shorter than 32 characters', () => {
+    expect(() => validate({ ...validEnv, BETTER_AUTH_SECRET: 'too-short' })).toThrow(
+      /BETTER_AUTH_SECRET/,
+    );
+  });
+
+  it('throws when BETTER_AUTH_URL is not a valid URL', () => {
+    expect(() => validate({ ...validEnv, BETTER_AUTH_URL: 'not-a-url' })).toThrow(
+      /BETTER_AUTH_URL/,
+    );
   });
 });

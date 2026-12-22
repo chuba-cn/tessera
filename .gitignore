@@ -11,6 +11,7 @@ build
 coverage
 .vscode/*
 !.vscode/extensions.json
+.idea/
 CLAUDE.md
 AGENTS.md
 build-steps/

@@ -1,0 +1,193 @@
+import { sso } from '@better-auth/sso';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { betterAuth } from 'better-auth';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { organization, twoFactor } from 'better-auth/plugins';
+import Redis from 'ioredis';
+import type { EnvConfig } from '../config/env.schema';
+import { PrismaService } from '../prisma/prisma.service';
+import { ac, orgRoles } from './permissions';
+
+const INCREMENT_TTL_LUA = `
+local current = redis.call('INCR', KEYS[1])
+local ttl = redis.call('TTL', KEYS[1])
+if current == 1 or ttl < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return current
+`;
+
+function createBetterAuth(
+  prisma: PrismaService,
+  redis: Redis,
+  configService: ConfigService<EnvConfig, true>,
+  logger: Logger,
+) {
+  const googleClientId = configService.get('GOOGLE_CLIENT_ID', { infer: true });
+  const googleClientSecret = configService.get('GOOGLE_CLIENT_SECRET', {
+    infer: true,
+  });
+  const microsoftClientId = configService.get('MICROSOFT_CLIENT_ID', {
+    infer: true,
+  });
+  const microsoftClientSecret = configService.get('MICROSOFT_CLIENT_SECRET', {
+    infer: true,
+  });
+  const githubClientId = configService.get('GITHUB_CLIENT_ID', { infer: true });
+  const githubClientSecret = configService.get('GITHUB_CLIENT_SECRET', {
+    infer: true,
+  });
+
+  return betterAuth({
+    appName: 'Tessera',
+    secret: configService.get('BETTER_AUTH_SECRET', { infer: true }),
+    baseURL: configService.get('BETTER_AUTH_URL', { infer: true }),
+    basePath: '/api/auth',
+    database: prismaAdapter(prisma, {
+      provider: 'postgresql',
+    }),
+    emailAndPassword: {
+      enabled: true,
+      sendResetPassword: async ({ user }) => {
+        logger.log(`Password reset requested for userId=${user.id}`);
+      },
+    },
+    emailVerification: {
+      sendVerificationEmail: async ({ user }) => {
+        logger.log(`Email verification requested for userId=${user.id}`);
+      },
+    },
+    socialProviders: {
+      ...(googleClientId && googleClientSecret
+        ? {
+            google: {
+              clientId: googleClientId,
+              clientSecret: googleClientSecret,
+            },
+          }
+        : {}),
+      ...(microsoftClientId && microsoftClientSecret
+        ? {
+            microsoft: {
+              clientId: microsoftClientId,
+              clientSecret: microsoftClientSecret,
+              tenantId: 'common',
+            },
+          }
+        : {}),
+      ...(githubClientId && githubClientSecret
+        ? {
+            github: {
+              clientId: githubClientId,
+              clientSecret: githubClientSecret,
+            },
+          }
+        : {}),
+    },
+    secondaryStorage: {
+      get: async (key) => redis.get(`better-auth:${key}`),
+      getAndDelete: async (key) => redis.getdel(`better-auth:${key}`),
+      increment: async (key, ttl) =>
+        Number(await redis.eval(INCREMENT_TTL_LUA, 1, `better-auth:${key}`, ttl)),
+      set: async (key, value, ttl) => {
+        if (ttl === undefined) {
+          await redis.set(`better-auth:${key}`, value);
+          return;
+        }
+        const seconds = Math.floor(ttl);
+        if (seconds <= 0) {
+          await redis.del(`better-auth:${key}`);
+          return;
+        }
+        await redis.set(`better-auth:${key}`, value, 'EX', seconds);
+      },
+      delete: async (key) => {
+        await redis.del(`better-auth:${key}`);
+      },
+    },
+    session: {
+      storeSessionInDatabase: true,
+    },
+    rateLimit: {
+      enabled: true,
+      storage: 'secondary-storage',
+    },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'],
+      },
+    },
+    plugins: [
+      organization({
+        ac,
+        roles: orgRoles,
+        schema: {
+          organization: {
+            additionalFields: {
+              countryCode: {
+                type: 'string',
+                required: false,
+                defaultValue: 'US',
+              },
+              billingCurrency: {
+                type: 'string',
+                required: false,
+                defaultValue: 'USD',
+              },
+            },
+          },
+        },
+        sendInvitationEmail: async ({ id, organization: org }) => {
+          logger.log(`Org invitation ${id} created for orgId=${org.id}`);
+        },
+      }),
+      sso({
+        domainVerification: {
+          enabled: true,
+        },
+        organizationProvisioning: {
+          disabled: false,
+          // @better-auth/sso types hardcode "member" | "admin", but at runtime it writes the
+          // string directly into member.role (matching our custom 'reviewer' role in permissions.ts).
+          defaultRole: 'reviewer' as 'member',
+        },
+      }),
+      twoFactor({
+        issuer: 'Tessera',
+        otpOptions: {
+          sendOTP: async ({ user }) => {
+            logger.log(`2FA Email OTP requested for userId=${user.id}`);
+          },
+        },
+      }),
+    ],
+  });
+}
+
+export type BetterAuthInstance = ReturnType<typeof createBetterAuth>;
+
+@Injectable()
+export class BetterAuthService implements OnModuleDestroy {
+  private readonly logger = new Logger(BetterAuthService.name);
+  private readonly redis: Redis;
+  readonly auth: BetterAuthInstance;
+
+  constructor(prisma: PrismaService, configService: ConfigService<EnvConfig, true>) {
+    this.redis = new Redis(configService.get('REDIS_URL', { infer: true }), {
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 1,
+      commandTimeout: 500,
+    });
+
+    this.redis.on('error', (err) => {
+      this.logger.warn(`better-auth redis connection error: ${err.message}`);
+    });
+
+    this.auth = createBetterAuth(prisma, this.redis, configService, this.logger);
+  }
+
+  onModuleDestroy() {
+    this.redis.disconnect();
+  }
+}

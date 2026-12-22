@@ -13,10 +13,11 @@ function fakeConfigService(nodeEnv: EnvConfig['NODE_ENV']): ConfigService<EnvCon
   } as unknown as ConfigService<EnvConfig, true>;
 }
 
-function fakeClsService(): ClsService & { store: Record<string, unknown> } {
+function fakeClsService(active = true): ClsService & { store: Record<string, unknown> } {
   const store: Record<string, unknown> = {};
   return {
     store,
+    isActive: () => active,
     get: (key: string) => store[key],
     set: (key: string, value: unknown) => {
       store[key] = value;
@@ -161,5 +162,38 @@ describe('WideEventService.markLogged()', () => {
     serviceForFirst.markLogged();
 
     expect(serviceForSecond.markLogged()).toBe(true);
+  });
+});
+
+describe('WideEventService when CLS is inactive', () => {
+  it('enrich() is a no-op on a clean patch without throwing or writing to CLS', () => {
+    const cls = fakeClsService(false);
+    const service = new WideEventService(cls, fakeConfigService('test'));
+
+    expect(() => service.enrich({ statusCode: 500 })).not.toThrow();
+    expect(cls.store).toEqual({});
+  });
+
+  it('enrich() still enforces the denylist in non-production even when CLS is inactive', () => {
+    const cls = fakeClsService(false);
+    const service = new WideEventService(cls, fakeConfigService('development'));
+
+    expect(() => service.enrich({ email: 'candidate@example.com' })).toThrow(/email/);
+    expect(cls.store).toEqual({});
+  });
+
+  it('get() returns an empty object without reading CLS', () => {
+    const cls = fakeClsService(false);
+    const service = new WideEventService(cls, fakeConfigService('test'));
+
+    expect(service.get()).toEqual({});
+  });
+
+  it('markLogged() returns true without writing to CLS', () => {
+    const cls = fakeClsService(false);
+    const service = new WideEventService(cls, fakeConfigService('test'));
+
+    expect(service.markLogged()).toBe(true);
+    expect(cls.store).toEqual({});
   });
 });
