@@ -7,7 +7,9 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { ClsModule } from 'nestjs-cls';
 import { LoggerModule } from 'nestjs-pino';
+import { AuditModule } from './audit';
 import { AuthModule } from './auth';
+import { BrandingModule } from './branding';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
@@ -95,8 +97,10 @@ function parseBullRedisConnection(redisUrl: string) {
         storage,
       }),
     }),
+    AuditModule,
     NotificationsModule,
     AuthModule,
+    BrandingModule,
     HealthModule,
     PrismaModule,
     WideEventModule,
