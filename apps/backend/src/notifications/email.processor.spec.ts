@@ -210,4 +210,93 @@ describe('EmailProcessor', () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('DEPLOY_ENV=staging'));
     warnSpy.mockRestore();
   });
+
+  it('routes two-factor-otp to EMAIL_FROM_SECURITY and org-invitation to EMAIL_FROM_NOREPLY while letting explicit from win', async () => {
+    mockSendMail.mockResolvedValue({ messageId: '<mailpit-role@localhost>' });
+    const processor = new EmailProcessor(
+      makeConfig({
+        SMTP_URL: 'smtp://localhost:1025',
+        EMAIL_FROM_NOREPLY: 'Tessera <noreply@notifications.example.com>',
+        EMAIL_FROM_SECURITY: 'Tessera Security <security@notifications.example.com>',
+        EMAIL_FROM_BILLING: 'Tessera Billing <billing@notifications.example.com>',
+      }),
+    );
+
+    await processor.process(makeJob());
+    expect(mockSendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: 'Tessera Security <security@notifications.example.com>',
+      }),
+    );
+
+    await processor.process(
+      makeJob({
+        data: {
+          to: 'hr@acme.test',
+          payload: {
+            template: 'org-invitation',
+            organizationName: 'Acme',
+            inviterName: 'Ada',
+            role: 'recruiter',
+            acceptUrl: 'https://app.example.com/accept?id=1',
+          },
+        },
+      }),
+    );
+    expect(mockSendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: 'Tessera <noreply@notifications.example.com>',
+      }),
+    );
+
+    await processor.process(
+      makeJob({
+        data: {
+          to: 'finance@acme.test',
+          sender: 'billing',
+          payload: {
+            template: 'email-verification',
+            recipientName: 'Ada',
+            verifyUrl: 'https://app.example.com/verify?t=1',
+          },
+        },
+      }),
+    );
+    expect(mockSendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: 'Tessera Billing <billing@notifications.example.com>',
+      }),
+    );
+
+    await processor.process(
+      makeJob({
+        data: {
+          to: 'ada@acme.test',
+          from: 'Acme <assessments@mail.acme.com>',
+          sender: 'security',
+          payload: { template: 'two-factor-otp', recipientName: 'Ada', otpCode: '111222' },
+        },
+      }),
+    );
+    expect(mockSendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: 'Acme <assessments@mail.acme.com>',
+      }),
+    );
+
+    await processor.process(
+      makeJob({
+        data: {
+          to: 'hello@acme.test',
+          sender: 'info',
+          payload: { template: 'two-factor-otp', recipientName: 'Ada', otpCode: '333444' },
+        },
+      }),
+    );
+    expect(mockSendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        from: 'Tessera <no-reply@tessera.local>',
+      }),
+    );
+  });
 });

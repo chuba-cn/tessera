@@ -64,4 +64,28 @@ describe('NotificationsService', () => {
 
     expect(add).not.toHaveBeenCalled();
   });
+
+  it('forwards optional sender role into the BullMQ job payload', async () => {
+    const add = jest.fn().mockResolvedValue(undefined);
+    const service = new NotificationsService({ add } as unknown as Queue<EmailJobData>);
+
+    await service.enqueueEmail(
+      'finance@acme.test',
+      {
+        template: 'email-verification',
+        recipientName: 'Ada',
+        verifyUrl: 'https://app.example.com/verify?t=1',
+      },
+      { sender: 'billing' },
+    );
+
+    expect(add).toHaveBeenCalledWith(
+      'email-verification',
+      expect.objectContaining({
+        to: 'finance@acme.test',
+        sender: 'billing',
+      }),
+      expect.any(Object),
+    );
+  });
 });

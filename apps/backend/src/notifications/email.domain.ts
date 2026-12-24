@@ -3,9 +3,12 @@ import type { EmailTemplatePayload } from './templates';
 
 export const EMAIL_QUEUE_NAME = 'notifications-email';
 
+export type EmailSenderRole = 'noreply' | 'security' | 'billing' | 'info';
+
 export interface EmailJobData {
   readonly to: string;
   readonly from?: string;
+  readonly sender?: EmailSenderRole;
   readonly payload: EmailTemplatePayload;
 }
 
