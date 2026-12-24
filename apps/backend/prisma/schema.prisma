@@ -183,3 +183,37 @@ model CandidateInvite {
   @@index([orgId, candidateRef])
   @@map("candidate_invites")
 }
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  orgId        String   @map("org_id")
+  actorUserId  String?  @map("actor_user_id")
+  actorRole    String?  @map("actor_role")
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String   @map("resource_id")
+  requestId    String?  @map("request_id")
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([orgId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([orgId, resourceType, resourceId])
+  @@index([orgId, action])
+  @@map("audit_logs")
+}
+
+model OrgBranding {
+  id                String   @id @default(uuid())
+  orgId             String   @unique @map("org_id")
+  companyName       String?  @map("company_name")
+  logoUrl           String?  @map("logo_url")
+  primaryColor      String   @default("#1F4E4A") @map("primary_color")
+  accentColor       String   @default("#C46B4E") @map("accent_color")
+  welcomeMessage    String?  @map("welcome_message")
+  completionMessage String?  @map("completion_message")
+  hidePlatformBadge Boolean  @default(false) @map("hide_platform_badge")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("org_brandings")
+}
