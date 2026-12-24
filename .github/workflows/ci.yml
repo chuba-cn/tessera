@@ -1,0 +1,185 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, staging, main]
+  pull_request:
+    branches: ["**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-lint-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://tessera_app:app_pw@localhost:5432/tessera_ci
+      REDIS_URL: redis://localhost:6379
+      MIGRATE_DATABASE_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/tessera_ci
+      RLS_TEST_MIGRATOR_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/postgres
+      RLS_TEST_APP_URL: postgresql://tessera_app:app_pw@localhost:5432/postgres
+      BETTER_AUTH_SECRET: ci-placeholder-better-auth-secret-32chars
+      BETTER_AUTH_URL: http://localhost:3000
+      SSO_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Check module boundaries
+        run: pnpm --filter @tessera/backend run check:boundaries
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Bootstrap RLS test roles and the tessera_ci database
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "
+          CREATE ROLE tessera_migrator WITH LOGIN PASSWORD 'migrator_pw' CREATEDB;
+          CREATE ROLE tessera_app WITH LOGIN PASSWORD 'app_pw';
+          GRANT ALL ON SCHEMA public TO tessera_migrator;
+          GRANT USAGE ON SCHEMA public TO tessera_app;
+          GRANT tessera_migrator TO CURRENT_USER;
+          "
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "
+          SET ROLE tessera_migrator;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO tessera_app;
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tessera_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE tessera_migrator IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO tessera_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE tessera_migrator IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO tessera_app;
+          RESET ROLE;
+          "
+          # DATABASE_URL/MIGRATE_DATABASE_URL above name a "tessera_ci" database - the postgres:18
+          # service image only creates the default "postgres" database, so this has to exist
+          # before the migrate step can connect to it.
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE tessera_ci OWNER tessera_migrator;"
+          PGPASSWORD=postgres psql -h localhost -U postgres -d tessera_ci -c "
+          GRANT ALL ON SCHEMA public TO tessera_migrator;
+          GRANT USAGE ON SCHEMA public TO tessera_app;
+          SET ROLE tessera_migrator;
+          ALTER DEFAULT PRIVILEGES FOR ROLE tessera_migrator IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO tessera_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE tessera_migrator IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO tessera_app;
+          RESET ROLE;
+          "
+
+      - name: Run migrations
+        run: pnpm --filter @tessera/backend exec prisma migrate deploy
+
+      - name: Verify every tenant-scoped table has RLS enabled and forced
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d tessera_ci -v ON_ERROR_STOP=1 -c "
+          DO \$\$
+          DECLARE
+            unprotected text;
+            unpolicied text;
+          BEGIN
+            SELECT string_agg(relname, ', ') INTO unprotected
+            FROM pg_class
+            WHERE relnamespace = 'public'::regnamespace
+              AND relkind = 'r'
+              AND relname NOT IN (
+                '_prisma_migrations',
+                'user',
+                'session',
+                'account',
+                'verification',
+                'organization',
+                'member',
+                'invitation',
+                'sso_provider',
+                'two_factor'
+              )
+              AND NOT (relrowsecurity AND relforcerowsecurity);
+            IF unprotected IS NOT NULL THEN
+              RAISE EXCEPTION 'Table(s) missing ENABLE+FORCE ROW LEVEL SECURITY: %. See docs/adrs/0004-multi-tenant-isolation.md - every migration adding a tenant-scoped table must add its RLS policy in the same migration.', unprotected;
+            END IF;
+
+            -- ENABLE+FORCE alone doesn't prove isolation actually works - a table could have
+            -- both set and zero real policies, which silently denies everyone rather than
+            -- filtering by org (a bug that would surface as candidates seeing nothing, not as a
+            -- cross-tenant leak, but still means this table isn't doing what this check claims).
+            SELECT string_agg(c.relname, ', ') INTO unpolicied
+            FROM pg_class c
+            WHERE c.relnamespace = 'public'::regnamespace
+              AND c.relkind = 'r'
+              AND c.relname NOT IN (
+                '_prisma_migrations',
+                'user',
+                'session',
+                'account',
+                'verification',
+                'organization',
+                'member',
+                'invitation',
+                'sso_provider',
+                'two_factor'
+              )
+              AND c.relrowsecurity
+              AND NOT EXISTS (
+                SELECT 1 FROM pg_policies p
+                WHERE p.schemaname = 'public' AND p.tablename = c.relname
+              );
+            IF unpolicied IS NOT NULL THEN
+              RAISE EXCEPTION 'Table(s) have RLS enabled but no policy at all: %. See docs/adrs/0004-multi-tenant-isolation.md.', unpolicied;
+            END IF;
+          END \$\$;
+          "
+
+      - name: Test
+        run: pnpm run test
+
+      - name: Test (RLS)
+        run: pnpm --filter @tessera/backend run test:rls
+
+      - name: Install Playwright browsers
+        run: pnpm --filter @tessera/backend exec playwright install --with-deps chromium
+
+      - name: Test (e2e)
+        run: pnpm --filter @tessera/backend exec playwright test
