@@ -137,6 +137,29 @@ describe('validate (environment config)', () => {
     ).toThrow(/EMAIL_FROM/);
   });
 
+  it('validates optional per-category EMAIL_FROM_* sender overrides and rejects control characters', () => {
+    const parsed = validate({
+      ...validEnv,
+      EMAIL_FROM_NOREPLY: 'Tessera <noreply@notifications.example.com>',
+      EMAIL_FROM_SECURITY: 'Tessera Security <security@notifications.example.com>',
+      EMAIL_FROM_BILLING: 'Tessera Billing <billing@notifications.example.com>',
+      EMAIL_FROM_INFO: 'Tessera <info@notifications.example.com>',
+    });
+    expect(parsed.EMAIL_FROM_NOREPLY).toBe('Tessera <noreply@notifications.example.com>');
+    expect(parsed.EMAIL_FROM_SECURITY).toBe(
+      'Tessera Security <security@notifications.example.com>',
+    );
+    expect(parsed.EMAIL_FROM_BILLING).toBe('Tessera Billing <billing@notifications.example.com>');
+    expect(parsed.EMAIL_FROM_INFO).toBe('Tessera <info@notifications.example.com>');
+
+    expect(() =>
+      validate({
+        ...validEnv,
+        EMAIL_FROM_SECURITY: 'sec@example.com\r\nBcc: evil@attacker.test',
+      }),
+    ).toThrow(/EMAIL_FROM_SECURITY/);
+  });
+
   it('validates optional SUPPORT_EMAIL and E.164 SUPPORT_PHONE without hardcoding defaults', () => {
     const valid = validate({
       ...validEnv,

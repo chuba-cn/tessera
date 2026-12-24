@@ -36,6 +36,15 @@ function isValidSmtpUrl(value: string): boolean {
   }
 }
 
+const EmailFromSchema = (envName: string) =>
+  v.pipe(
+    v.string(`${envName} must be a string`),
+    v.regex(
+      /^[^\p{Cc}]+@[^\p{Cc}]+$/u,
+      `${envName} must be a valid sender email address without control characters`,
+    ),
+  );
+
 export const EnvSchema = v.object({
   NODE_ENV: v.optional(
     v.picklist(
@@ -126,6 +135,10 @@ export const EnvSchema = v.object({
     ),
     'Tessera <no-reply@tessera.local>',
   ),
+  EMAIL_FROM_NOREPLY: v.optional(EmailFromSchema('EMAIL_FROM_NOREPLY')),
+  EMAIL_FROM_SECURITY: v.optional(EmailFromSchema('EMAIL_FROM_SECURITY')),
+  EMAIL_FROM_BILLING: v.optional(EmailFromSchema('EMAIL_FROM_BILLING')),
+  EMAIL_FROM_INFO: v.optional(EmailFromSchema('EMAIL_FROM_INFO')),
   SUPPORT_EMAIL: v.optional(
     v.pipe(
       v.string('SUPPORT_EMAIL must be a string'),

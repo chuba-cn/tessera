@@ -12,8 +12,26 @@ import {
   EmailDeliveryError,
   EmailGateway,
   type EmailJobData,
+  type EmailSenderRole,
 } from './email.domain';
-import { type RenderedEmail, renderEmailTemplate, type SupportContact } from './templates';
+import {
+  type EmailTemplatePayload,
+  type RenderedEmail,
+  renderEmailTemplate,
+  type SupportContact,
+} from './templates';
+
+function defaultSenderForTemplate(template: EmailTemplatePayload['template']): EmailSenderRole {
+  switch (template) {
+    case 'two-factor-otp':
+    case 'password-reset':
+      return 'security';
+    case 'email-verification':
+    case 'org-invitation':
+    case 'candidate-assessment-invite':
+      return 'noreply';
+  }
+}
 
 @Processor(EMAIL_QUEUE_NAME)
 export class EmailProcessor extends WorkerHost implements OnApplicationShutdown {
@@ -21,16 +39,24 @@ export class EmailProcessor extends WorkerHost implements OnApplicationShutdown 
   private readonly gatewayLayer: Layer.Layer<EmailGateway>;
   private readonly smtpTransport?: Transporter;
   private readonly supportContact: SupportContact;
+  private readonly senders: Record<EmailSenderRole, string>;
 
   constructor(configService: ConfigService<EnvConfig, true>) {
     super();
     const apiKey = configService.get('RESEND_API_KEY', { infer: true });
     const smtpUrl = configService.get('SMTP_URL', { infer: true });
-    const from = configService.get('EMAIL_FROM', { infer: true });
+    const defaultFrom = configService.get('EMAIL_FROM', { infer: true });
     const deployEnv = configService.get('DEPLOY_ENV', { infer: true });
     this.supportContact = {
       email: configService.get('SUPPORT_EMAIL', { infer: true }),
       phone: configService.get('SUPPORT_PHONE', { infer: true }),
+    };
+
+    this.senders = {
+      noreply: configService.get('EMAIL_FROM_NOREPLY', { infer: true }) ?? defaultFrom,
+      security: configService.get('EMAIL_FROM_SECURITY', { infer: true }) ?? defaultFrom,
+      billing: configService.get('EMAIL_FROM_BILLING', { infer: true }) ?? defaultFrom,
+      info: configService.get('EMAIL_FROM_INFO', { infer: true }) ?? defaultFrom,
     };
 
     if (apiKey) {
@@ -42,7 +68,7 @@ export class EmailProcessor extends WorkerHost implements OnApplicationShutdown 
             Effect.tryPromise({
               try: async () => {
                 const { data, error } = await resend.emails.send({
-                  from: customFrom ?? from,
+                  from: customFrom ?? defaultFrom,
                   to,
                   ...(replyTo ? { replyTo } : {}),
                   subject,
@@ -79,7 +105,7 @@ export class EmailProcessor extends WorkerHost implements OnApplicationShutdown 
             Effect.tryPromise({
               try: async () => {
                 const info = await transporter.sendMail({
-                  from: customFrom ?? from,
+                  from: customFrom ?? defaultFrom,
                   to,
                   ...(replyTo ? { replyTo } : {}),
                   subject,
@@ -137,11 +163,14 @@ export class EmailProcessor extends WorkerHost implements OnApplicationShutdown 
       job.data.payload.branding?.hidePlatformBadge === true;
     const replyTo = isWhiteLabeled ? undefined : this.supportContact.email;
 
+    const senderRole = job.data.sender ?? defaultSenderForTemplate(job.data.payload.template);
+    const resolvedFrom = job.data.from ?? this.senders[senderRole];
+
     const program = Effect.gen(function* () {
       const gateway = yield* EmailGateway;
       return yield* gateway.send({
         to: job.data.to,
-        from: job.data.from,
+        from: resolvedFrom,
         replyTo,
         subject: rendered.subject,
         html: rendered.html,

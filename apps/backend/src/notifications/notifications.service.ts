@@ -1,7 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { EMAIL_QUEUE_NAME, type EmailJobData } from './email.domain';
+import { EMAIL_QUEUE_NAME, type EmailJobData, type EmailSenderRole } from './email.domain';
 import type { EmailTemplatePayload } from './templates';
 
 const CRLF_OR_CONTROL_REGEX = /\p{Cc}/u;
@@ -26,7 +26,7 @@ export class NotificationsService {
   async enqueueEmail(
     to: string,
     payload: EmailTemplatePayload,
-    options?: { jobId?: string; from?: string },
+    options?: { jobId?: string; from?: string; sender?: EmailSenderRole },
   ): Promise<void> {
     assertSafeEmailAddress('to', to);
     if (options?.from !== undefined) {
@@ -35,7 +35,7 @@ export class NotificationsService {
 
     await this.emailQueue.add(
       payload.template,
-      { to, from: options?.from, payload },
+      { to, from: options?.from, sender: options?.sender, payload },
       {
         jobId: options?.jobId,
         attempts: 5,
