@@ -5,6 +5,7 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { openAPI, organization, twoFactor } from 'better-auth/plugins';
 import Redis from 'ioredis';
+import { shouldEnableApiDocs } from '../common/http/docs-auth.middleware';
 import type { EnvConfig } from '../config/env.schema';
 import { NotificationsService } from '../notifications';
 import { PrismaService } from '../prisma/prisma.service';
@@ -43,6 +44,7 @@ function createBetterAuth(
   redis: Redis,
   configService: ConfigService<EnvConfig, true>,
   notifications: NotificationsService,
+  logger: Logger,
 ) {
   const googleClientId = configService.get('GOOGLE_CLIENT_ID', { infer: true });
   const googleClientSecret = configService.get('GOOGLE_CLIENT_SECRET', {
@@ -130,8 +132,16 @@ function createBetterAuth(
     secondaryStorage: {
       get: async (key) => redis.get(`better-auth:${key}`),
       getAndDelete: async (key) => redis.getdel(`better-auth:${key}`),
-      increment: async (key, ttl) =>
-        Number(await redis.eval(INCREMENT_TTL_LUA, 1, `better-auth:${key}`, ttl)),
+      increment: async (key, ttl) => {
+        try {
+          return Number(await redis.eval(INCREMENT_TTL_LUA, 1, `better-auth:${key}`, ttl));
+        } catch (err) {
+          logger.warn(
+            `better-auth rate-limit redis unavailable, failing open: ${(err as Error).message}`,
+          );
+          return 0;
+        }
+      },
       set: async (key, value, ttl) => {
         if (ttl === undefined) {
           await redis.set(`better-auth:${key}`, value);
@@ -159,6 +169,18 @@ function createBetterAuth(
     rateLimit: {
       enabled: true,
       storage: 'secondary-storage',
+      window: 60,
+      max: 120,
+      customRules: {
+        '/sign-in/**': { window: 60, max: 20 },
+        '/sign-up/**': { window: 60, max: 15 },
+        '/two-factor/**': { window: 60, max: 15 },
+        '/change-password': { window: 60, max: 10 },
+        '/change-email': { window: 60, max: 10 },
+        '/request-password-reset': { window: 60, max: 10 },
+        '/forget-password/**': { window: 60, max: 10 },
+        '/send-verification-email': { window: 60, max: 10 },
+      },
     },
     // Block direct HTTP access to @better-auth/sso management endpoints so all provider
     // mutations and reads must go through SsoController (which enforces Entitlements + RBAC).
@@ -174,7 +196,9 @@ function createBetterAuth(
     ],
     advanced: {
       ipAddress: {
-        ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'],
+        // we only trust Cloudflare's single-value header (never multi-hop x-forwarded-for without
+        // trustedProxies, which causes Better-Auth to fall back to one global 'no-trusted-ip' bucket).
+        ipAddressHeaders: ['cf-connecting-ip'],
       },
     },
     plugins: [
@@ -247,9 +271,7 @@ function createBetterAuth(
           },
         },
       }),
-      ...(configService.get('NODE_ENV', { infer: true }) === 'development'
-        ? [openAPI({ disableDefaultReference: true })]
-        : []),
+      ...(shouldEnableApiDocs(configService) ? [openAPI({ disableDefaultReference: true })] : []),
     ],
   });
 }
@@ -277,7 +299,7 @@ export class BetterAuthService implements OnModuleDestroy {
       this.logger.warn(`better-auth redis connection error: ${err.message}`);
     });
 
-    this.auth = createBetterAuth(prisma, this.redis, configService, notifications);
+    this.auth = createBetterAuth(prisma, this.redis, configService, notifications, this.logger);
   }
 
   onModuleDestroy() {

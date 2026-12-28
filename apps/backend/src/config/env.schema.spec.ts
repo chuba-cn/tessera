@@ -18,6 +18,7 @@ describe('validate (environment config)', () => {
       DEPLOY_ENV: 'local',
       PORT: 4000,
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/tessera',
+      DOCS_AUTH_USERNAME: 'tessera',
       REDIS_URL: 'redis://localhost:6379',
       BETTER_AUTH_SECRET: 'a-better-auth-secret-at-least-32-chars',
       BETTER_AUTH_URL: 'http://localhost:3000',
@@ -39,6 +40,7 @@ describe('validate (environment config)', () => {
     expect(result.NODE_ENV).toBe('production');
     expect(result.DEPLOY_ENV).toBe('local');
     expect(result.PORT).toBe(3000);
+    expect(result.DOCS_AUTH_USERNAME).toBe('tessera');
     expect(result.SSO_TRUSTED_OIDC_ORIGINS).toEqual([]);
     expect(result.EMAIL_FROM).toBe('Tessera <no-reply@tessera.local>');
     expect(result.FRONTEND_URL).toBe('http://localhost:5173');
@@ -222,5 +224,29 @@ describe('validate (environment config)', () => {
     expect(() =>
       validate({ ...validEnv, SSO_TRUSTED_OIDC_ORIGINS: 'https://user:pass@idp.example.com' }),
     ).toThrow(/SSO_TRUSTED_OIDC_ORIGINS/);
+  });
+
+  it('validates optional OUTBOX_RELAY_DATABASE_URL, DOCS_AUTH_USERNAME, and DOCS_AUTH_PASSWORD', () => {
+    const parsed = validate({
+      ...validEnv,
+      OUTBOX_RELAY_DATABASE_URL: 'postgresql://tessera_outbox_relay:pw@localhost:5432/tessera',
+      DOCS_AUTH_USERNAME: 'eng-team',
+      DOCS_AUTH_PASSWORD: 'super-secret-staging-password',
+    });
+    expect(parsed.OUTBOX_RELAY_DATABASE_URL).toBe(
+      'postgresql://tessera_outbox_relay:pw@localhost:5432/tessera',
+    );
+    expect(parsed.DOCS_AUTH_USERNAME).toBe('eng-team');
+    expect(parsed.DOCS_AUTH_PASSWORD).toBe('super-secret-staging-password');
+
+    expect(() =>
+      validate({ ...validEnv, OUTBOX_RELAY_DATABASE_URL: 'mysql://localhost/db' }),
+    ).toThrow(/OUTBOX_RELAY_DATABASE_URL/);
+    expect(() => validate({ ...validEnv, DOCS_AUTH_USERNAME: 'bad:user' })).toThrow(
+      /DOCS_AUTH_USERNAME/,
+    );
+    expect(() => validate({ ...validEnv, DOCS_AUTH_PASSWORD: 'too-short' })).toThrow(
+      /DOCS_AUTH_PASSWORD/,
+    );
   });
 });

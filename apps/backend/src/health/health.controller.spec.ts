@@ -9,17 +9,15 @@ describe('HealthController', () => {
   let controller: HealthController;
   let prismaIndicator: PrismaHealthIndicator;
   let prisma: PrismaService;
+  let wideEvent: { enrich: jest.Mock; get: jest.Mock };
 
   beforeEach(async () => {
+    wideEvent = { enrich: jest.fn(), get: jest.fn(() => ({})) };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [HealthController],
       providers: [
         {
           provide: HealthCheckService,
-          // Real HealthCheckService.check() invokes every indicator function it's given -
-          // mocking it to just echo the array back (instead of returning a canned {status: 'ok'})
-          // is what lets this test prove the controller actually wires pingCheck in, not just
-          // that it returns whatever the mock was told to return.
           useValue: {
             check: jest.fn((indicators: Array<() => Promise<unknown>>) =>
               Promise.all(indicators.map((fn) => fn())),
@@ -29,7 +27,7 @@ describe('HealthController', () => {
         { provide: PrismaHealthIndicator, useValue: { pingCheck: jest.fn() } },
         { provide: PrismaService, useValue: {} },
         { provide: getLoggerToken(HealthController.name), useValue: { info: jest.fn() } },
-        { provide: WideEventService, useValue: { enrich: jest.fn(), get: jest.fn(() => ({})) } },
+        { provide: WideEventService, useValue: wideEvent },
       ],
     }).compile();
 
@@ -42,13 +40,16 @@ describe('HealthController', () => {
     expect(controller).toBeDefined();
   });
 
+  it('returns { status: ok } from live() without touching Postgres', () => {
+    expect(controller.live()).toEqual({ status: 'ok' });
+    expect(prismaIndicator.pingCheck).not.toHaveBeenCalled();
+    expect(wideEvent.enrich).toHaveBeenCalledWith({ checkType: 'liveness' });
+  });
+
   it('checks the database via PrismaHealthIndicator.pingCheck, not an empty indicator list', async () => {
     await controller.check({ compact: false });
 
-    // Asserting on the pingCheck call itself, not just the return value HealthCheckService hands
-    // back - a test that only checked the return value would still pass if check() were changed
-    // to this.health.check([]), since the mock's canned response doesn't depend on what indicator
-    // functions were actually passed in.
+    expect(wideEvent.enrich).toHaveBeenCalledWith({ checkType: 'readiness' });
     expect(prismaIndicator.pingCheck).toHaveBeenCalledWith('database', prisma, { timeout: 5000 });
   });
 });
