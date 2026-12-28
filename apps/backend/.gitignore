@@ -1,0 +1,12 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/src/generated/prisma
+skills-lock.json
+/test-results
+/playwright-report
+
+prisma.config.js
+prisma.config.d.ts
+prisma.config.js.map

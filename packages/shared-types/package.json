@@ -1,0 +1,11 @@
+{
+  "name": "@tessera/shared-types",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./index.ts",
+  "scripts": {
+    "build": "echo 'no build step yet'",
+    "lint": "echo 'no lint step yet'",
+    "typecheck": "echo 'no typecheck step yet'"
+  }
+}
