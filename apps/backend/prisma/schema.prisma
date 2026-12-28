@@ -218,3 +218,23 @@ model OrgBranding {
 
   @@map("org_brandings")
 }
+
+model DomainOutboxEvent {
+  id            String    @id @default(uuid())
+  orgId         String    @map("org_id")
+  eventType     String    @map("event_type")
+  schemaVersion Int       @default(1) @map("schema_version")
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  payload       Json      @default("{}")
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+  availableAt   DateTime  @default(now()) @map("available_at")
+  publishedAt   DateTime? @map("published_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([orgId, createdAt(sort: Desc)])
+  @@index([status, availableAt, createdAt])
+  @@map("domain_outbox_events")
+}

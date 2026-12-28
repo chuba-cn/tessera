@@ -6,6 +6,7 @@ import {
 import type { AuditService } from '../audit';
 import type { WideEventService } from '../common/wide-event/wide-event.service';
 import type { EntitlementsService } from '../entitlements';
+import type { OutboxService } from '../outbox';
 import type { TenantScopedService } from '../prisma/tenant-scoped.service';
 import { BrandingService } from './branding.service';
 
@@ -25,10 +26,13 @@ function makeHarness() {
   const audit = {
     recordInTx: jest.fn().mockResolvedValue(undefined),
   } as unknown as AuditService;
+  const outbox = {
+    enqueueInTx: jest.fn().mockResolvedValue(undefined),
+  } as unknown as OutboxService;
   const wideEvent = { enrich: jest.fn() } as unknown as WideEventService;
 
-  const service = new BrandingService(tenantScoped, entitlements, audit, wideEvent);
-  return { service, tx, tenantScoped, entitlements, audit, wideEvent };
+  const service = new BrandingService(tenantScoped, entitlements, audit, outbox, wideEvent);
+  return { service, tx, tenantScoped, entitlements, audit, outbox, wideEvent };
 }
 
 describe('BrandingService', () => {
@@ -66,8 +70,8 @@ describe('BrandingService', () => {
     ).rejects.toBeInstanceOf(InternalServerErrorException);
   });
 
-  it('upserts branding and records non-PII audit entry inside the same transaction', async () => {
-    const { service, tx, entitlements, audit } = makeHarness();
+  it('upserts branding, records audit entry, and enqueues outbox event inside the same transaction', async () => {
+    const { service, tx, entitlements, audit, outbox } = makeHarness();
     (entitlements.assertFeatureEnabled as jest.Mock).mockResolvedValueOnce({});
     tx.orgBranding.upsert.mockResolvedValueOnce({
       id: 'brand-1',
@@ -105,6 +109,18 @@ describe('BrandingService', () => {
       resourceType: 'org_branding',
       resourceId: 'brand-1',
       metadata: {
+        primaryColor: '#112233',
+        accentColor: '#445566',
+        hidePlatformBadge: true,
+        hasLogo: true,
+      },
+    });
+    expect(outbox.enqueueInTx).toHaveBeenCalledWith(tx, {
+      orgId: 'org-1',
+      eventType: 'branding.updated',
+      aggregateType: 'org_branding',
+      aggregateId: 'brand-1',
+      payload: {
         primaryColor: '#112233',
         accentColor: '#445566',
         hidePlatformBadge: true,
