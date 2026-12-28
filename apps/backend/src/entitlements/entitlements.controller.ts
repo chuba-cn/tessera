@@ -9,7 +9,7 @@ import {
   ApiUnauthorizedResponse,
   type SchemaObject,
 } from '@nestjs/swagger';
-import { OrgMemberGuard, RequireOrgRoles, SessionGuard } from '../auth';
+import { ORG_ROLES, OrgMemberGuard, RequireOrgRoles, SessionGuard } from '../auth';
 import { apischema, envelopeApiSchema, problemDetailsResponse } from '../common/openapi/schema-ref';
 import { ValibotValidationPipe } from '../common/pipes/valibot-validation.pipe';
 import { EntitlementsService } from './entitlements.service';
@@ -29,7 +29,7 @@ export class EntitlementsController {
   constructor(private readonly entitlements: EntitlementsService) {}
 
   @Get()
-  @RequireOrgRoles('owner', 'admin', 'billing_admin', 'recruiter', 'reviewer')
+  @RequireOrgRoles(...ORG_ROLES)
   @ApiOkResponse({
     description: 'Organization entitlement configuration',
     schema: envelopeApiSchema(OrgEntitlementResponseSchema),

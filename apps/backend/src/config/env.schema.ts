@@ -165,6 +165,31 @@ export const EnvSchema = v.object({
     ),
     'http://localhost:5173',
   ),
+  OUTBOX_RELAY_DATABASE_URL: v.optional(
+    v.pipe(
+      v.string('OUTBOX_RELAY_DATABASE_URL must be a string'),
+      v.regex(
+        /^postgres(ql)?:\/\//,
+        'OUTBOX_RELAY_DATABASE_URL must be a postgres connection string',
+      ),
+    ),
+  ),
+  DOCS_AUTH_USERNAME: v.optional(
+    v.pipe(
+      v.string('DOCS_AUTH_USERNAME must be a string'),
+      v.trim(),
+      v.minLength(1, 'DOCS_AUTH_USERNAME must not be empty'),
+      v.regex(/^[^\p{Cc}:]+$/u, 'DOCS_AUTH_USERNAME must not contain control characters or colons'),
+    ),
+    'tessera',
+  ),
+  DOCS_AUTH_PASSWORD: v.optional(
+    v.pipe(
+      v.string('DOCS_AUTH_PASSWORD must be a string'),
+      v.minLength(16, 'DOCS_AUTH_PASSWORD must be at least 16 characters'),
+      v.regex(/^[^\p{Cc}]+$/u, 'DOCS_AUTH_PASSWORD must not contain control characters'),
+    ),
+  ),
 });
 
 export type EnvConfig = v.InferOutput<typeof EnvSchema>;

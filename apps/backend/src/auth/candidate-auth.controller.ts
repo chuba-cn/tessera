@@ -6,6 +6,9 @@ import {
   HttpStatus,
   Param,
   Post,
+  Req,
+  Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -21,10 +24,16 @@ import {
   ApiUnauthorizedResponse,
   type SchemaObject,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
 import { apischema, envelopeApiSchema, problemDetailsResponse } from '../common/openapi/schema-ref';
 import { ValibotValidationPipe } from '../common/pipes/valibot-validation.pipe';
-import { THROTTLER_NAMES } from '../common/throttler-names';
+import {
+  extractClientIp,
+  RATE_LIMIT_POLICIES,
+  RateLimit,
+  type RateLimitRequest,
+  RateLimitService,
+} from '../rate-limit';
 import { CandidateAuthService } from './candidate-auth.service';
 import { RequireOrgRoles } from './decorators/require-org-roles.decorator';
 import { OrgMemberGuard } from './guards/org-member.guard';
@@ -44,12 +53,17 @@ import {
 @ApiTags('candidate-auth')
 @Controller()
 export class CandidateAuthController {
-  constructor(private readonly candidateAuth: CandidateAuthService) {}
+  constructor(
+    private readonly candidateAuth: CandidateAuthService,
+    private readonly rateLimit: RateLimitService,
+  ) {}
 
   @Post('orgs/:orgId/candidate-invites')
   @UseGuards(SessionGuard, OrgMemberGuard)
-  @RequireOrgRoles('owner', 'admin', 'recruiter')
-  @ApiBody({ schema: apischema(IssueCandidateInviteSchema) as unknown as SchemaObject })
+  @RequireOrgRoles('owner', 'admin', 'hiring_manager', 'recruiter', 'coordinator')
+  @ApiBody({
+    schema: apischema(IssueCandidateInviteSchema) as unknown as SchemaObject,
+  })
   @ApiCreatedResponse({
     description: 'Issued single-use candidate invite (rawToken is returned once)',
     schema: envelopeApiSchema(IssuedCandidateInviteResponseSchema),
@@ -57,11 +71,14 @@ export class CandidateAuthController {
   @ApiBadRequestResponse(problemDetailsResponse('Validation failed'))
   @ApiUnauthorizedResponse(problemDetailsResponse('Authentication required'))
   @ApiForbiddenResponse(
-    problemDetailsResponse('Missing organization membership or owner/admin/recruiter role'),
+    problemDetailsResponse(
+      'Missing organization membership or owner/admin/hiring_manager/recruiter/coordinator role',
+    ),
   )
   issueInvite(
     @Param('orgId', new ValibotValidationPipe(OrgIdParamSchema)) orgId: string,
-    @Body(new ValibotValidationPipe(IssueCandidateInviteSchema)) body: IssueCandidateInviteOutput,
+    @Body(new ValibotValidationPipe(IssueCandidateInviteSchema))
+    body: IssueCandidateInviteOutput,
   ) {
     return this.candidateAuth.issue(
       orgId,
@@ -73,7 +90,7 @@ export class CandidateAuthController {
 
   @Delete('orgs/:orgId/candidate-invites/:inviteId')
   @UseGuards(SessionGuard, OrgMemberGuard)
-  @RequireOrgRoles('owner', 'admin', 'recruiter')
+  @RequireOrgRoles('owner', 'admin', 'hiring_manager', 'recruiter', 'coordinator')
   @ApiOkResponse({
     description: 'Revoked candidate invite',
     schema: envelopeApiSchema(RevokedCandidateInviteResponseSchema),
@@ -81,22 +98,26 @@ export class CandidateAuthController {
   @ApiBadRequestResponse(problemDetailsResponse('Invalid orgId or inviteId parameter'))
   @ApiUnauthorizedResponse(problemDetailsResponse('Authentication required'))
   @ApiForbiddenResponse(
-    problemDetailsResponse('Missing organization membership or owner/admin/recruiter role'),
+    problemDetailsResponse(
+      'Missing organization membership or owner/admin/hiring_manager/recruiter/coordinator role',
+    ),
   )
   @ApiNotFoundResponse(problemDetailsResponse('Invite not found or already revoked'))
   @ApiConflictResponse(problemDetailsResponse('Invite has already been redeemed'))
   revokeInvite(
     @Param('orgId', new ValibotValidationPipe(OrgIdParamSchema)) orgId: string,
-    @Param('inviteId', new ValibotValidationPipe(InviteIdParamSchema)) inviteId: string,
+    @Param('inviteId', new ValibotValidationPipe(InviteIdParamSchema))
+    inviteId: string,
   ) {
     return this.candidateAuth.revoke(orgId, inviteId);
   }
 
-  // Tightens ADR 0006's invite-redeem throttler on the first real unauthenticated token endpoint.
   @Post('candidate-auth/redeem')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ [THROTTLER_NAMES.inviteRedeem]: { limit: 10, ttl: 60_000 } })
-  @ApiBody({ schema: apischema(RedeemCandidateInviteSchema) as unknown as SchemaObject })
+  @RateLimit(RATE_LIMIT_POLICIES.inviteRedeemIp)
+  @ApiBody({
+    schema: apischema(RedeemCandidateInviteSchema) as unknown as SchemaObject,
+  })
   @ApiOkResponse({
     description: 'Atomically redeemed single-use candidate invite',
     schema: envelopeApiSchema(RedeemedCandidateInviteResponseSchema),
@@ -106,11 +127,25 @@ export class CandidateAuthController {
     problemDetailsResponse('Invite token is invalid, expired, revoked, or already redeemed'),
   )
   @ApiTooManyRequestsResponse(
-    problemDetailsResponse('Rate limit exceeded (10 attempts per minute per IP)'),
+    problemDetailsResponse('Rate limit exceeded (or failure penalty active for this IP)'),
   )
-  redeemInvite(
-    @Body(new ValibotValidationPipe(RedeemCandidateInviteSchema)) body: RedeemCandidateInviteOutput,
+  async redeemInvite(
+    @Body(new ValibotValidationPipe(RedeemCandidateInviteSchema))
+    body: RedeemCandidateInviteOutput,
+    @Req() req: RateLimitRequest,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.candidateAuth.redeem(body.orgId, body.token);
+    const clientIp = extractClientIp(req);
+    await this.rateLimit.assertNotPenalized(RATE_LIMIT_POLICIES.inviteRedeemFail, clientIp, res);
+
+    try {
+      return await this.candidateAuth.redeem(body.orgId, body.token);
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        await this.rateLimit.recordPenalty(RATE_LIMIT_POLICIES.inviteRedeemFail, clientIp, res);
+      }
+
+      throw err;
+    }
   }
 }

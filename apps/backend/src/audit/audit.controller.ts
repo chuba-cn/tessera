@@ -20,14 +20,16 @@ import {
 
 @ApiTags('audit')
 @ApiUnauthorizedResponse(problemDetailsResponse('Authentication required'))
-@ApiForbiddenResponse(problemDetailsResponse('Missing organization owner/admin role'))
+@ApiForbiddenResponse(
+  problemDetailsResponse('Missing organization owner/admin/compliance_officer role'),
+)
 @UseGuards(SessionGuard, OrgMemberGuard)
 @Controller('orgs/:orgId/audit-logs')
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 
   @Get()
-  @RequireOrgRoles('owner', 'admin')
+  @RequireOrgRoles('owner', 'admin', 'compliance_officer')
   @ApiQuery({ name: 'action', required: false, type: String })
   @ApiQuery({ name: 'resourceType', required: false, type: String })
   @ApiQuery({ name: 'resourceId', required: false, type: String })
