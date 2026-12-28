@@ -40,6 +40,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://tessera_app:app_pw@localhost:5432/tessera_ci
+      OUTBOX_RELAY_DATABASE_URL: postgresql://tessera_outbox_relay:relay_pw@localhost:5432/tessera_ci
       REDIS_URL: redis://localhost:6379
       MIGRATE_DATABASE_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/tessera_ci
       RLS_TEST_MIGRATOR_URL: postgresql://tessera_migrator:migrator_pw@localhost:5432/postgres
@@ -111,6 +112,16 @@ jobs:
 
       - name: Run migrations
         run: pnpm --filter @tessera/backend exec prisma migrate deploy
+
+      - name: Bootstrap tessera_outbox_relay role for outbox relay tests
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d tessera_ci -v ON_ERROR_STOP=1 -c "
+          CREATE ROLE tessera_outbox_relay WITH LOGIN PASSWORD 'relay_pw';
+          GRANT CONNECT ON DATABASE tessera_ci TO tessera_outbox_relay;
+          GRANT USAGE ON SCHEMA public TO tessera_outbox_relay;
+          GRANT SELECT, UPDATE (status, attempts, last_error, available_at, published_at)
+            ON \"domain_outbox_events\" TO tessera_outbox_relay;
+          "
 
       - name: Verify every tenant-scoped table has RLS enabled and forced
         run: |

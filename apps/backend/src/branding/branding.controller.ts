@@ -12,6 +12,7 @@ import {
   type AuthenticatedRequest,
   type AuthSession,
   CurrentSession,
+  ORG_ROLES,
   OrgMemberGuard,
   RequireOrgRoles,
   SessionGuard,
@@ -37,7 +38,7 @@ export class BrandingController {
   constructor(private readonly branding: BrandingService) {}
 
   @Get()
-  @RequireOrgRoles('owner', 'admin', 'recruiter', 'reviewer', 'billing_admin')
+  @RequireOrgRoles(...ORG_ROLES)
   @ApiOkResponse({
     description: 'Organization branding configuration (or Tessera defaults if not customized)',
     schema: envelopeApiSchema(OrgBrandingResponseSchema),

@@ -1,22 +1,15 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiQuery, type SchemaObject } from '@nestjs/swagger';
 import { HealthCheck, HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
-import { SkipThrottle } from '@nestjs/throttler';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { SkipEnvelope } from '../common/decorators/skip-envelope.decorator';
 import { apischema } from '../common/openapi/schema-ref';
 import { ValibotValidationPipe } from '../common/pipes/valibot-validation.pipe';
-import { THROTTLER_NAMES } from '../common/throttler-names';
 import { WideEventService } from '../common/wide-event/wide-event.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RATE_LIMIT_POLICIES, RateLimit, SkipRateLimit } from '../rate-limit';
 import { type HealthCheckQueryOutput, HealthCheckQuerySchema } from './schemas';
 
-@SkipThrottle({
-  [THROTTLER_NAMES.default]: true,
-  [THROTTLER_NAMES.inviteRedeem]: true,
-  [THROTTLER_NAMES.submissionDispatch]: true,
-  [THROTTLER_NAMES.proctoringIngest]: true,
-})
 @Controller('health')
 export class HealthController {
   constructor(
@@ -28,7 +21,16 @@ export class HealthController {
     private readonly wideEvent: WideEventService,
   ) {}
 
+  @Get('live')
+  @SkipRateLimit()
+  @SkipEnvelope()
+  live() {
+    this.wideEvent.enrich({ checkType: 'liveness' });
+    return { status: 'ok' };
+  }
+
   @Get()
+  @RateLimit(RATE_LIMIT_POLICIES.healthReadiness)
   @HealthCheck()
   @SkipEnvelope()
   @ApiQuery({
@@ -40,7 +42,7 @@ export class HealthController {
     @Query(new ValibotValidationPipe(HealthCheckQuerySchema))
     query: HealthCheckQueryOutput,
   ) {
-    this.wideEvent.enrich({ checkType: 'liveness' });
+    this.wideEvent.enrich({ checkType: 'readiness' });
     this.logger.info({ event: 'health_check_ping', compact: query.compact }, 'health check ran');
 
     const result = await this.health.check([

@@ -1,6 +1,15 @@
 import type { Request } from 'express';
 
-export const ORG_ROLES = ['owner', 'admin', 'recruiter', 'reviewer', 'billing_admin'] as const;
+export const ORG_ROLES = [
+  'owner',
+  'admin',
+  'hiring_manager',
+  'recruiter',
+  'coordinator',
+  'reviewer',
+  'billing_admin',
+  'compliance_officer',
+] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 
 export interface AuthSession {

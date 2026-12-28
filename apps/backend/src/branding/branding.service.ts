@@ -11,6 +11,7 @@ import { runEffect } from '../common/effect/run-effect';
 import { WideEventService } from '../common/wide-event/wide-event.service';
 import { EntitlementsService } from '../entitlements';
 import type { EmailBranding } from '../notifications';
+import { OutboxService } from '../outbox';
 import { TenantScopedService } from '../prisma/tenant-scoped.service';
 import {
   type BrandingActor,
@@ -73,6 +74,7 @@ export class BrandingService {
     private readonly tenantScoped: TenantScopedService,
     private readonly entitlements: EntitlementsService,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
     private readonly wideEvent: WideEventService,
   ) {
     this.gatewayLayer = Layer.succeed(
@@ -124,6 +126,13 @@ export class BrandingService {
                   update: payload,
                 });
 
+                const eventMetadata = {
+                  primaryColor: saved.primaryColor,
+                  accentColor: saved.accentColor,
+                  hidePlatformBadge: saved.hidePlatformBadge,
+                  hasLogo: saved.logoUrl !== null,
+                };
+
                 await this.audit.recordInTx(tx, {
                   orgId,
                   actorUserId: actor.userId,
@@ -131,12 +140,15 @@ export class BrandingService {
                   action: 'branding.updated',
                   resourceType: 'org_branding',
                   resourceId: saved.id,
-                  metadata: {
-                    primaryColor: saved.primaryColor,
-                    accentColor: saved.accentColor,
-                    hidePlatformBadge: saved.hidePlatformBadge,
-                    hasLogo: saved.logoUrl !== null,
-                  },
+                  metadata: eventMetadata,
+                });
+
+                await this.outbox.enqueueInTx(tx, {
+                  orgId,
+                  eventType: 'branding.updated',
+                  aggregateType: 'org_branding',
+                  aggregateId: saved.id,
+                  payload: eventMetadata,
                 });
 
                 return toBrandingView(saved);

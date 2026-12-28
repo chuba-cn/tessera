@@ -199,4 +199,39 @@ describe('OrgMemberGuard', () => {
     expect(req.orgMembership).toEqual({ orgId: 'org-1', role: 'billing_admin' });
     expect(wideEvent.enrich).toHaveBeenCalledWith({ org: { id: 'org-1' } });
   });
+
+  it('enforces least-privilege boundaries for hiring_manager, coordinator, and compliance_officer', async () => {
+    const auditGuard = makeGuard('compliance_officer', ['owner', 'admin', 'compliance_officer']);
+    await expect(auditGuard.guard.canActivate(fakeContext(authedReq('org-1')))).resolves.toBe(true);
+
+    const ssoBlocked = makeGuard('compliance_officer', ['owner', 'admin']);
+    await expect(ssoBlocked.guard.canActivate(fakeContext(authedReq('org-1')))).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    const inviteAllowed = makeGuard('coordinator', [
+      'owner',
+      'admin',
+      'hiring_manager',
+      'recruiter',
+      'coordinator',
+    ]);
+    await expect(inviteAllowed.guard.canActivate(fakeContext(authedReq('org-1')))).resolves.toBe(
+      true,
+    );
+
+    const billingBlocked = makeGuard('coordinator', ['owner', 'admin', 'billing_admin']);
+    await expect(billingBlocked.guard.canActivate(fakeContext(authedReq('org-1')))).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    const hmAllowed = makeGuard('hiring_manager', [
+      'owner',
+      'admin',
+      'hiring_manager',
+      'recruiter',
+      'coordinator',
+    ]);
+    await expect(hmAllowed.guard.canActivate(fakeContext(authedReq('org-1')))).resolves.toBe(true);
+  });
 });
