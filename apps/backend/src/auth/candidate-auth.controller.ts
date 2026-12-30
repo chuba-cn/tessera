@@ -127,7 +127,7 @@ export class CandidateAuthController {
     problemDetailsResponse('Invite token is invalid, expired, revoked, or already redeemed'),
   )
   @ApiTooManyRequestsResponse(
-    problemDetailsResponse('Rate limit exceeded (or failure penalty active for this IP)'),
+    problemDetailsResponse('Rate limit exceeded, or too many failed redemptions from this IP'),
   )
   async redeemInvite(
     @Body(new ValibotValidationPipe(RedeemCandidateInviteSchema))
@@ -135,16 +135,16 @@ export class CandidateAuthController {
     @Req() req: RateLimitRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const clientIp = extractClientIp(req);
-    await this.rateLimit.assertNotPenalized(RATE_LIMIT_POLICIES.inviteRedeemFail, clientIp, res);
-
     try {
       return await this.candidateAuth.redeem(body.orgId, body.token);
     } catch (err) {
       if (err instanceof UnauthorizedException) {
-        await this.rateLimit.recordPenalty(RATE_LIMIT_POLICIES.inviteRedeemFail, clientIp, res);
+        await this.rateLimit.recordPenalty(
+          RATE_LIMIT_POLICIES.inviteRedeemFail,
+          extractClientIp(req),
+          res,
+        );
       }
-
       throw err;
     }
   }

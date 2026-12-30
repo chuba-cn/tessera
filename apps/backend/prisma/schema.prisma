@@ -238,3 +238,113 @@ model DomainOutboxEvent {
   @@index([status, availableAt, createdAt])
   @@map("domain_outbox_events")
 }
+
+model Question {
+  id                   String            @id @default(uuid())
+  orgId                String            @map("org_id")
+  isCurated            Boolean           @default(false) @map("is_curated")
+  slug                 String?
+  externalId           String?           @map("external_id")
+  modality             String
+  domain               String            @default("SOFTWARE_ENGINEERING")
+  difficulty           String            @default("MEDIUM")
+  status               String            @default("DRAFT")
+  qualityLevel         String            @default("UNREVIEWED") @map("quality_level")
+  tags                 String[]          @default([])
+  currentVersionNumber Int               @default(1) @map("current_version_number")
+  exposureCount        Int               @default(0) @map("exposure_count")
+  maxExposures         Int?              @map("max_exposures")
+  retiredAt            DateTime?         @map("retired_at")
+  createdByUserId      String?           @map("created_by_user_id")
+  createdAt            DateTime          @default(now()) @map("created_at")
+  updatedAt            DateTime          @updatedAt @map("updated_at")
+  versions             QuestionVersion[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, slug])
+  @@unique([orgId, externalId])
+  @@index([orgId, status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([orgId, modality, domain, difficulty])
+  @@index([isCurated, status, domain])
+  @@index([tags], type: Gin, map: "questions_tags_gin_idx")
+  @@map("questions")
+}
+
+model QuestionVersion {
+  id               String           @id @default(uuid())
+  orgId            String           @map("org_id")
+  questionId       String           @map("question_id")
+  isCurated        Boolean          @default(false) @map("is_curated")
+  versionNumber    Int              @map("version_number")
+  title            String
+  promptMarkdown   String           @map("prompt_markdown")
+  maxPoints        Int              @default(10) @map("max_points")
+  estimatedSeconds Int              @default(300) @map("estimated_seconds")
+  spec             Json             @default("{}")
+  answerKey        Json             @default("{}") @map("answer_key")
+  contentHash      String           @map("content_hash")
+  sourceType       String           @default("ORIGINAL") @map("source_type")
+  sourceReference  String?          @map("source_reference")
+  licence          String?
+  createdByUserId  String?          @map("created_by_user_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  question         Question         @relation(fields: [orgId, questionId], references: [orgId, id], onDelete: Restrict)
+  rubric           Rubric?
+  reviews          QuestionReview[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, questionId, versionNumber])
+  @@index([orgId, questionId])
+  @@map("question_versions")
+}
+
+model Rubric {
+  id                String            @id @default(uuid())
+  orgId             String            @map("org_id")
+  questionVersionId String            @map("question_version_id")
+  isCurated         Boolean           @default(false) @map("is_curated")
+  instructions      String?
+  createdAt         DateTime          @default(now()) @map("created_at")
+  questionVersion   QuestionVersion   @relation(fields: [orgId, questionVersionId], references: [orgId, id], onDelete: Restrict)
+  criteria          RubricCriterion[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, questionVersionId])
+  @@map("rubrics")
+}
+
+model RubricCriterion {
+  id            String  @id @default(uuid())
+  orgId         String  @map("org_id")
+  rubricId      String  @map("rubric_id")
+  isCurated     Boolean @default(false) @map("is_curated")
+  sortOrder     Int     @map("sort_order")
+  title         String
+  description   String
+  maxPoints     Int     @map("max_points")
+  scoringLevels Json    @default("[]") @map("scoring_levels")
+  rubric        Rubric  @relation(fields: [orgId, rubricId], references: [orgId, id], onDelete: Restrict)
+
+  @@unique([orgId, rubricId, sortOrder])
+  @@index([orgId, rubricId])
+  @@map("rubric_criteria")
+}
+
+model QuestionReview {
+  id                 String          @id @default(uuid())
+  orgId              String          @map("org_id")
+  questionVersionId  String          @map("question_version_id")
+  isCurated          Boolean         @default(false) @map("is_curated")
+  reviewerType       String          @map("reviewer_type")
+  reviewerUserId     String?         @map("reviewer_user_id")
+  modelName          String?         @map("model_name")
+  promptVersion      String?         @map("prompt_version")
+  verdict            String
+  blindAnswerMatched Boolean?        @map("blind_answer_matched")
+  notes              String?
+  createdAt          DateTime        @default(now()) @map("created_at")
+  questionVersion    QuestionVersion @relation(fields: [orgId, questionVersionId], references: [orgId, id], onDelete: Restrict)
+
+  @@index([orgId, questionVersionId, createdAt])
+  @@map("question_reviews")
+}

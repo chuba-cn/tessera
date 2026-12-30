@@ -6,7 +6,11 @@ import { PrismaService } from './prisma.service';
 export class TenantScopedService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async run<T>(orgId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  async run<T>(
+    orgId: string,
+    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    options?: { readonly maxWait?: number; readonly timeout?: number },
+  ): Promise<T> {
     // A reused pooled connection's leftover GUC resets to '' (not NULL) after commit, per
     // docs/adrs/0004-multi-tenant-isolation.md - that's only safe because no real orgId is ever
     // the empty string. Accepting '' here would write a row every unscoped connection can read.
@@ -19,7 +23,7 @@ export class TenantScopedService {
         await tx.$executeRaw`SELECT set_config('app.current_org_id', ${orgId}, true)`;
         return fn(tx);
       },
-      { maxWait: 2000, timeout: 5000 },
+      { maxWait: options?.maxWait ?? 2000, timeout: options?.timeout ?? 5000 },
     );
   }
 }

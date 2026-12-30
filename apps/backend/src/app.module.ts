@@ -21,6 +21,7 @@ import { buildPinoHttpOptions } from './logging.config';
 import { NotificationsModule } from './notifications';
 import { OutboxModule } from './outbox';
 import { PrismaModule } from './prisma/prisma.module';
+import { QuestionsModule } from './questions';
 import { IdentityRateLimitInterceptor, RateLimitGuard, RateLimitModule } from './rate-limit';
 import { SsoModule } from './sso';
 
@@ -91,6 +92,7 @@ function parseBullRedisConnection(redisUrl: string) {
     PrismaModule,
     WideEventModule,
     EntitlementsModule,
+    QuestionsModule,
     SsoModule,
   ],
   controllers: [],

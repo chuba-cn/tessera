@@ -65,38 +65,8 @@ export class RateLimitService {
   }
 
   /**
-   * Read-only penalty check (`cost = 0`). Rejects immediately with 429 if the caller
-   * has already exhausted their failure budget, without mutating the bucket on valid traffic.
-   */
-  async assertNotPenalized(policy: RateLimitPolicy, subject: string, res: Response): Promise<void> {
-    const decision = await this.store.consume(policy, subject, 0);
-    if (decision.degraded) {
-      this.wideEvent.enrich({ rateLimitDegraded: true });
-    }
-    if (!decision.allowed) {
-      appendStructuredHeader(res, 'RateLimit-Policy', formatPolicyItem(decision));
-      appendStructuredHeader(res, 'RateLimit', formatStateItem(decision));
-      res.setHeader('Retry-After', String(decision.retryAfterSeconds));
-      this.wideEvent.enrich({
-        rateLimited: true,
-        rateLimit: {
-          policy: decision.policyName,
-          scope: decision.scope,
-          limit: decision.limit,
-          retryAfterSec: decision.retryAfterSeconds,
-          degraded: decision.degraded,
-        },
-      });
-      throw new HttpException(
-        `Too many failed attempts (${decision.policyName}). Retry after ${decision.retryAfterSeconds}s.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-  }
-
-  /**
    * Burns 1 failure token from a penalty bucket (e.g. invalid invite token redemption).
-   * If this failure exhausts the penalty budget, upgrades the response to 429 immediately.
+   * Failures within the budget keep their original error; the first failure past it becomes a 429.
    */
   async recordPenalty(policy: RateLimitPolicy, subject: string, res: Response): Promise<void> {
     await this.enforce(policy, subject, res, 1);

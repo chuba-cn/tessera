@@ -42,21 +42,21 @@ export class IdentityRateLimitInterceptor implements NestInterceptor {
     const res = http.getResponse<Response>();
     const orgId = req.orgMembership?.orgId;
     const userId = req.authSession?.user?.id;
+    const attemptId = req.candidateAttempt?.attemptId;
 
-    if (!orgId && !userId) {
+    if (!orgId && !userId && !attemptId) {
       return next.handle();
     }
 
     const declared =
       this.reflector.getAllAndOverride<RateLimitPolicy[]>(RATE_LIMIT_METADATA_KEY, targets) ?? [];
-    const identityPolicies = declared.filter(
-      (policy) => policy.scope === 'org' || policy.scope === 'user',
-    );
+    const identityPolicies = declared.filter((policy) => policy.scope !== 'ip');
+    const subjects = { ip: undefined, org: orgId, user: userId, attempt: attemptId };
 
     if (identityPolicies.length > 0) {
       let enforcedAny = false;
       for (const policy of identityPolicies) {
-        const subject = policy.scope === 'org' ? orgId : userId;
+        const subject = subjects[policy.scope];
         if (subject) {
           await this.rateLimit.enforce(policy, subject, res);
           enforcedAny = true;
@@ -67,10 +67,11 @@ export class IdentityRateLimitInterceptor implements NestInterceptor {
       }
     }
 
+    if (userId) {
+      await this.rateLimit.enforce(RATE_LIMIT_POLICIES.apiUserDefault, userId, res);
+    }
     if (orgId) {
       await this.rateLimit.enforce(RATE_LIMIT_POLICIES.apiOrgDefault, orgId, res);
-    } else if (userId) {
-      await this.rateLimit.enforce(RATE_LIMIT_POLICIES.apiUserDefault, userId, res);
     }
 
     return next.handle();

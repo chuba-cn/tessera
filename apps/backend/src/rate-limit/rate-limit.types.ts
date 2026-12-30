@@ -3,7 +3,7 @@ import type { ClientIpRequest } from './client-ip';
 export const RATE_LIMIT_METADATA_KEY = 'tessera:rate-limit:policies';
 export const SKIP_RATE_LIMIT_METADATA_KEY = 'tessera:rate-limit:skip';
 
-export type RateLimitScope = 'ip' | 'org' | 'user';
+export type RateLimitScope = 'ip' | 'org' | 'user' | 'attempt';
 export type RateLimitFailMode = 'fallback-memory' | 'fail-open' | 'fail-closed';
 
 export interface RateLimitPolicy {
@@ -17,7 +17,7 @@ export interface RateLimitPolicy {
   readonly burst?: number;
   /** Cost units consumed per request (defaults to 1; use > 1 for expensive AI/code-run actions). */
   readonly cost?: number;
-  /** Identity dimension: 'ip' (pre-auth guard), 'org' or 'user' (post-auth interceptor). */
+  /** Identity dimension: 'ip' (pre-auth guard), 'org', 'user', or 'attempt' (post-auth interceptor). */
   readonly scope: RateLimitScope;
   /** Behavior when Redis is unreachable (defaults to 'fallback-memory'). */
   readonly onStoreError?: RateLimitFailMode;
@@ -43,6 +43,10 @@ export interface RateLimitRequest extends ClientIpRequest {
   readonly orgMembership?: {
     readonly orgId?: string;
   };
+  /** This will be set only by the candidate attempt guard, after it has verified the attempt credential. */
+  readonly candidateAttempt?: {
+    readonly attemptId?: string;
+  };
 }
 
 /**
@@ -50,25 +54,25 @@ export interface RateLimitRequest extends ClientIpRequest {
  * `@RateLimit(RATE_LIMIT_POLICIES.xxx)`.
  */
 export const RATE_LIMIT_POLICIES = {
-  /** NAT-safe pre-auth IP backstop applied globally to every non-exempt NestJS route. */
+  /** Flood backstop only: a client's whole office shares one IP, so it must exceed many users. */
   apiIpBackstop: {
     name: 'api-ip',
     scope: 'ip',
-    limit: 300,
-    burst: 300,
+    limit: 3000,
+    burst: 1000,
     windowSeconds: 60,
     onStoreError: 'fallback-memory',
   },
-  /** Verified per-organization budget enforced post-auth after OrgMemberGuard. */
+  /** Whole-organisation ceiling that is enforced post-auth on top of the per-user budget. */
   apiOrgDefault: {
     name: 'api-org',
     scope: 'org',
-    limit: 300,
-    burst: 100,
+    limit: 3000,
+    burst: 600,
     windowSeconds: 60,
     onStoreError: 'fallback-memory',
   },
-  /** Verified per-user budget enforced post-auth when a session has no org param. */
+  /** Per-user budget enforced post-auth on every session route, with or without an org. */
   apiUserDefault: {
     name: 'api-user',
     scope: 'user',
@@ -95,7 +99,7 @@ export const RATE_LIMIT_POLICIES = {
     windowSeconds: 60,
     onStoreError: 'fallback-memory',
   },
-  /** Strict penalty bucket burned ONLY on failed/invalid invite redemptions (stops token-guessing). */
+  /** Burned ONLY by failed redemptions, and never consulted before a valid token is accepted. */
   inviteRedeemFail: {
     name: 'invite-redeem-fail',
     scope: 'ip',
@@ -113,11 +117,28 @@ export const RATE_LIMIT_POLICIES = {
     cost: 1,
     onStoreError: 'fail-closed',
   },
+  /** Declare on every candidate route next to the attempt policy: one exam hall is one IP. */
+  candidateIpBackstop: {
+    name: 'candidate-ip',
+    scope: 'ip',
+    limit: 12_000,
+    burst: 3000,
+    windowSeconds: 60,
+    onStoreError: 'fallback-memory',
+  },
+  attemptAutosave: {
+    name: 'attempt-autosave',
+    scope: 'attempt',
+    limit: 60,
+    burst: 20,
+    windowSeconds: 60,
+    onStoreError: 'fallback-memory',
+  },
   proctoringIngest: {
     name: 'proctoring-ingest',
-    scope: 'ip',
-    limit: 600,
-    burst: 120,
+    scope: 'attempt',
+    limit: 60,
+    burst: 30,
     windowSeconds: 60,
     onStoreError: 'fallback-memory',
   },
