@@ -9,6 +9,7 @@ import { shouldEnableApiDocs } from '../common/http/docs-auth.middleware';
 import type { EnvConfig } from '../config/env.schema';
 import { NotificationsService } from '../notifications';
 import { PrismaService } from '../prisma/prisma.service';
+import { createBetterAuthRedisStorage } from './better-auth-redis.storage';
 import { ac, orgRoles } from './permissions';
 import {
   decryptSsoQueryResult,
@@ -16,14 +17,9 @@ import {
   parseEncryptionKey,
 } from './sso-secrets.crypto';
 
-const INCREMENT_TTL_LUA = `
-local current = redis.call('INCR', KEYS[1])
-local ttl = redis.call('TTL', KEYS[1])
-if current == 1 or ttl < 0 then
-  redis.call('EXPIRE', KEYS[1], ARGV[1])
-end
-return current
-`;
+// Safety ceilings, not plan limits. Better-Auth stops at 100 of each unless told otherwise.
+const MAX_MEMBERS_PER_ORG = 5_000;
+const MAX_PENDING_INVITATIONS_PER_ORG = 1_000;
 
 function createEncryptedSsoPrisma(prisma: PrismaService, key: Buffer) {
   return prisma.$extends({
@@ -129,35 +125,7 @@ function createBetterAuth(
           }
         : {}),
     },
-    secondaryStorage: {
-      get: async (key) => redis.get(`better-auth:${key}`),
-      getAndDelete: async (key) => redis.getdel(`better-auth:${key}`),
-      increment: async (key, ttl) => {
-        try {
-          return Number(await redis.eval(INCREMENT_TTL_LUA, 1, `better-auth:${key}`, ttl));
-        } catch (err) {
-          logger.warn(
-            `better-auth rate-limit redis unavailable, failing open: ${(err as Error).message}`,
-          );
-          return 0;
-        }
-      },
-      set: async (key, value, ttl) => {
-        if (ttl === undefined) {
-          await redis.set(`better-auth:${key}`, value);
-          return;
-        }
-        const seconds = Math.floor(ttl);
-        if (seconds <= 0) {
-          await redis.del(`better-auth:${key}`);
-          return;
-        }
-        await redis.set(`better-auth:${key}`, value, 'EX', seconds);
-      },
-      delete: async (key) => {
-        await redis.del(`better-auth:${key}`);
-      },
-    },
+    secondaryStorage: createBetterAuthRedisStorage(redis, logger),
     session: {
       storeSessionInDatabase: true,
     },
@@ -205,6 +173,17 @@ function createBetterAuth(
       organization({
         ac,
         roles: orgRoles,
+        // A function, because Better-Auth also uses a plain number as the page size when it lists
+        // members, and would then load thousands of rows at once.
+        membershipLimit: () => MAX_MEMBERS_PER_ORG,
+        // Better-Auth never counts past 100 rows here, so a plain number above 100 would not stop
+        // anyone. We count for ourselves and answer with "none left" or "no limit".
+        invitationLimit: async ({ organization: org }) => {
+          const pending = await prisma.invitation.count({
+            where: { organizationId: org.id, status: 'pending', expiresAt: { gt: new Date() } },
+          });
+          return pending >= MAX_PENDING_INVITATIONS_PER_ORG ? 0 : Number.POSITIVE_INFINITY;
+        },
         schema: {
           organization: {
             additionalFields: {
@@ -252,11 +231,10 @@ function createBetterAuth(
         domainVerification: {
           enabled: true,
         },
+        // Signing in proves who someone is, not that they should see hiring data. An admin decides
+        // that by sending an invitation.
         organizationProvisioning: {
-          disabled: false,
-          // @better-auth/sso types hardcode "member" | "admin", but at runtime it writes the
-          // string directly into member.role (matching our custom 'reviewer' role in permissions.ts).
-          defaultRole: 'reviewer' as 'member',
+          disabled: true,
         },
       }),
       twoFactor({

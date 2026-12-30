@@ -40,8 +40,8 @@ describe('RateLimitGuard + IdentityRateLimitInterceptor + RateLimitService', () 
         allowed: false,
         policyName: 'api-ip',
         scope: 'ip',
-        limit: 300,
-        burst: 300,
+        limit: 3000,
+        burst: 1000,
         windowSeconds: 60,
         remaining: 0,
         resetAfterSeconds: 60,
@@ -70,7 +70,7 @@ describe('RateLimitGuard + IdentityRateLimitInterceptor + RateLimitService', () 
 
     expect(caught).toBeInstanceOf(HttpException);
     expect((caught as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
-    expect(headers['ratelimit-policy']).toBe('"api-ip";q=300;w=60');
+    expect(headers['ratelimit-policy']).toBe('"api-ip";q=3000;w=60');
     expect(headers.ratelimit).toBe('"api-ip";r=0;t=60');
     expect(headers['retry-after']).toBe('4');
     expect(wideEvent.enrich).toHaveBeenCalledWith(
@@ -81,20 +81,24 @@ describe('RateLimitGuard + IdentityRateLimitInterceptor + RateLimitService', () 
     );
   });
 
-  it('runs post-auth verified orgId limiting in IdentityRateLimitInterceptor and appends IETF headers', async () => {
+  it('charges the user budget first, then the org budget, and appends IETF headers', async () => {
+    const decision = (policyName: string, scope: string, limit: number, remaining: number) => ({
+      allowed: true,
+      policyName,
+      scope,
+      limit,
+      burst: limit,
+      windowSeconds: 60,
+      remaining,
+      resetAfterSeconds: 1,
+      retryAfterSeconds: 0,
+      degraded: false,
+    });
     const store = {
-      consume: jest.fn().mockResolvedValueOnce({
-        allowed: true,
-        policyName: 'api-org',
-        scope: 'org',
-        limit: 300,
-        burst: 100,
-        windowSeconds: 60,
-        remaining: 99,
-        resetAfterSeconds: 1,
-        retryAfterSeconds: 0,
-        degraded: false,
-      }),
+      consume: jest
+        .fn()
+        .mockResolvedValueOnce(decision('api-user', 'user', 120, 39))
+        .mockResolvedValueOnce(decision('api-org', 'org', 3000, 599)),
     } as unknown as GcraRedisStore;
     const wideEvent = { enrich: jest.fn() } as unknown as WideEventService;
     const service = new RateLimitService(store, wideEvent);
@@ -105,52 +109,92 @@ describe('RateLimitGuard + IdentityRateLimitInterceptor + RateLimitService', () 
     } as unknown as Reflector;
     const interceptor = new IdentityRateLimitInterceptor(reflector, service);
     const { res, headers } = makeRes();
-    headers['ratelimit-policy'] = '"api-ip";q=300;w=60';
-    headers.ratelimit = '"api-ip";r=299;t=1';
+    headers['ratelimit-policy'] = '"api-ip";q=3000;w=60';
+    headers.ratelimit = '"api-ip";r=999;t=1';
 
     await interceptor.intercept(
       makeCtx({ orgMembership: { orgId: 'org-123' }, authSession: { user: { id: 'u-1' } } }, res),
       { handle: () => of('ok') },
     );
 
-    expect(store.consume).toHaveBeenCalledWith(
-      RATE_LIMIT_POLICIES.apiOrgDefault,
-      'org-123',
-      undefined,
+    expect((store.consume as jest.Mock).mock.calls).toEqual([
+      [RATE_LIMIT_POLICIES.apiUserDefault, 'u-1', undefined],
+      [RATE_LIMIT_POLICIES.apiOrgDefault, 'org-123', undefined],
+    ]);
+    expect(headers['ratelimit-policy']).toBe(
+      '"api-ip";q=3000;w=60, "api-user";q=120;w=60, "api-org";q=3000;w=60',
     );
-    expect(headers['ratelimit-policy']).toBe('"api-ip";q=300;w=60, "api-org";q=300;w=60');
-    expect(headers.ratelimit).toBe('"api-ip";r=299;t=1, "api-org";r=99;t=1');
+    expect(headers.ratelimit).toBe('"api-ip";r=999;t=1, "api-user";r=39;t=1, "api-org";r=599;t=1');
   });
 
-  it('assertNotPenalized uses cost=0 peek, records degraded state, and rejects penalized callers with 429 + Retry-After', async () => {
+  it('does not charge the org budget when the user is already over their own', async () => {
     const store = {
       consume: jest.fn().mockResolvedValueOnce({
         allowed: false,
-        policyName: 'invite-redeem-fail',
-        scope: 'ip',
-        limit: 10,
-        burst: 10,
+        policyName: 'api-user',
+        scope: 'user',
+        limit: 120,
+        burst: 40,
         windowSeconds: 60,
         remaining: 0,
-        resetAfterSeconds: 60,
-        retryAfterSeconds: 6,
-        degraded: true,
+        resetAfterSeconds: 20,
+        retryAfterSeconds: 1,
+        degraded: false,
       }),
     } as unknown as GcraRedisStore;
     const wideEvent = { enrich: jest.fn() } as unknown as WideEventService;
-    const service = new RateLimitService(store, wideEvent);
-    const { res, headers } = makeRes();
+    const reflector = { getAllAndOverride: jest.fn() } as unknown as Reflector;
+    const interceptor = new IdentityRateLimitInterceptor(
+      reflector,
+      new RateLimitService(store, wideEvent),
+    );
+    const { res } = makeRes();
 
     await expect(
-      service.assertNotPenalized(RATE_LIMIT_POLICIES.inviteRedeemFail, '203.0.113.7', res),
+      interceptor.intercept(
+        makeCtx({ orgMembership: { orgId: 'org-123' }, authSession: { user: { id: 'u-1' } } }, res),
+        { handle: () => of('ok') },
+      ),
     ).rejects.toBeInstanceOf(HttpException);
+    expect(store.consume).toHaveBeenCalledTimes(1);
+  });
 
-    expect(store.consume).toHaveBeenCalledWith(
-      RATE_LIMIT_POLICIES.inviteRedeemFail,
-      '203.0.113.7',
-      0,
+  it('keys attempt-scoped policies by attempt, so candidates behind one IP are independent', async () => {
+    const store = {
+      consume: jest.fn().mockResolvedValue({
+        allowed: true,
+        policyName: 'attempt-autosave',
+        scope: 'attempt',
+        limit: 60,
+        burst: 20,
+        windowSeconds: 60,
+        remaining: 19,
+        resetAfterSeconds: 1,
+        retryAfterSeconds: 0,
+        degraded: false,
+      }),
+    } as unknown as GcraRedisStore;
+    const wideEvent = { enrich: jest.fn() } as unknown as WideEventService;
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) =>
+        key === RATE_LIMIT_METADATA_KEY ? [RATE_LIMIT_POLICIES.attemptAutosave] : false,
+      ),
+    } as unknown as Reflector;
+    const interceptor = new IdentityRateLimitInterceptor(
+      reflector,
+      new RateLimitService(store, wideEvent),
     );
-    expect(headers['retry-after']).toBe('6');
-    expect(wideEvent.enrich).toHaveBeenCalledWith({ rateLimitDegraded: true });
+    const { res } = makeRes();
+
+    for (const attemptId of ['attempt-1', 'attempt-2']) {
+      await interceptor.intercept(makeCtx({ candidateAttempt: { attemptId } }, res), {
+        handle: () => of('ok'),
+      });
+    }
+
+    expect((store.consume as jest.Mock).mock.calls.map((call) => call[1])).toEqual([
+      'attempt-1',
+      'attempt-2',
+    ]);
   });
 });

@@ -22,7 +22,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "check:boundaries": "depcruise src test --config .dependency-cruiser.js",
-    "test:rls": "NODE_OPTIONS='--experimental-vm-modules -r dotenv/config' jest --testPathIgnorePatterns='[]' --testRegex='integration\\.spec\\.ts$' --runInBand"
+    "test:rls": "NODE_OPTIONS='--experimental-vm-modules -r dotenv/config' jest --testPathIgnorePatterns='[]' --testRegex='integration\\.spec\\.ts$' --runInBand",
+    "seed:curated": "tsx prisma/seeds/curated-questions/ingest-curated-bank.ts"
   },
   "dependencies": {
     "@better-auth/sso": "^1.7.30",
